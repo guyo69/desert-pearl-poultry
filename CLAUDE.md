@@ -158,6 +158,12 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Feed eaten** (`feed_eaten`, `rpc_feed_eaten(rows, date, note)`, production clerk and farm manager; the farm manager can enter a skipped day): what the birds in each house ate, in bags or kg. It is not a stock move: the store's issue to a house is still what leaves the feed store. The dashboard's `feed_houses` (issued and eaten per house per day) and `feed_left` (issued since `settings.feed_eaten_from` less eaten) feed the **Feed in each house** card (grams a bird, feed left in the house). From `feed_eaten_from` on, `completeness()` expects feed eaten for every house, so it shows in Days with gaps and in each person's week. Queueable offline. Activity kind `eaten`.
 - **The production clerk's day** (`_my_day`) is every house plus the farm counter.
 
+## Fresh start (24 Nov 2026, asked for by the client)
+
+- `supabase/oneoff/20261124_fresh_start.sql`, run once in the SQL editor after migration 29 (not a migration): every day-to-day record table (including the October paper-book import and the staff entries of 23 and 24 Nov) and the notifications were copied into the private schema `archive_20261124`, then emptied. Days count from 25 Nov (`tracking_from`, `feed_eaten_from`), and `go_live` was cleared so the owner enters opening balances again (Settings).
+- Kept: staff and sign-ins, houses, flocks, outlets, accounts, prices and thresholds, medicine and supplies lists, raw materials and recipe, the schedule, `auth_events`, `client_errors`.
+- The archive is not reachable from the app or the API. To look at the old rows: `select * from archive_20261124.sales;` in the SQL editor.
+
 ## Open items
 
 - **Tank size:** `settings.tank_capacity_l` is 1,000 L while the farm sheet showed about 3,500 L drunk per house a day. Confirm the real tank size, then record a fresh tank reading.
