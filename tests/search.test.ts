@@ -14,7 +14,7 @@ const LABEL: Record<string, [string, string]> = {
 const ROLE_TABS: Record<Role, string[]> = {   // as in App.tsx
   owner: ['ov', 'stock', 'money', 'report', 'activity', 'alerts', 'feed', 'mill', 'water', 'health', 'settings'],
   manager: ['alerts', 'ov', 'stock', 'report', 'health', 'feed', 'mill', 'water', 'money', 'records', 'activity', 'settings'],
-  clerk: ['home', 'feed', 'water', 'health', 'records', 'me'],
+  clerk: ['home', 'psales', 'pmoney', 'feed', 'water', 'health', 'records', 'me'],
   store: ['store', 'mill', 'feed', 'meds', 'srecords', 'me'],
   pos: ['today', 'pstock', 'psales', 'pmoney', 'me'],
 };
@@ -71,6 +71,9 @@ describe('golden searches', () => {
     expect(top(clerk, 'egg colection')).toEqual(['a:collect']);   // a typo
     expect(top(clerk, 'house a', 2)).toContain(`h:${clerk[0].houses[0].id}`);
     expect(search(clerk[0], clerk[1], 'workbook').some((h) => h.group === 'Download')).toBe(false);
+    expect(top(clerk, 'feed eaten')).toEqual(['a:feed_eaten']);                 // 24 Nov 2026
+    expect(top(clerk, 'sell')).toEqual(['a:sale']);                             // the farm counter
+    expect(top(clerk, 'close', 2)).toContain('a:count_close');
   });
   it('inventory clerk', () => {
     expect(top(store, 'maize')).toEqual(['r:1']);

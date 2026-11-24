@@ -32,7 +32,7 @@ export function weekNote(w: MyWeek, van = false): string {
   return 'Each day with every step entered counts as complete.';
 }
 
-const ROLE: Record<RankPerson['role'], string> = { clerk: 'Production clerk', store: 'Inventory clerk', pos: 'Outlet attendant' };
+const ROLE: Record<RankPerson['role'], string> = { clerk: 'Production clerk and farm counter', store: 'Inventory clerk', pos: 'Outlet attendant' };
 /** "Outlet attendant, Tuala Egg Shop", "Van driver", "Production clerk". */
 export const whoIs = (p: RankPerson) => p.van ? 'Van driver' : p.role === 'pos' ? `${ROLE.pos}${p.place ? `, ${p.place}` : ''}` : ROLE[p.role];
 

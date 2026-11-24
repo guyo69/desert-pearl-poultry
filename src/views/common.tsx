@@ -16,7 +16,7 @@ const META: Record<ActivityRow['kind'], { icon: string; col: string }> = {
   money: { icon: 'swap', col: '--l-lucky' }, cash: { icon: 'cash', col: '--l-lucky' }, issue: { icon: 'truck', col: '--l-lucky' },
   credit: { icon: 'wallet', col: '--l-farm' }, supply: { icon: 'box', col: '--l-tuala' }, confirm: { icon: 'check', col: '--f-full' },
   raw: { icon: 'sack', col: '--info' }, mill: { icon: 'scoop', col: '--f-full' },
-  flock: { icon: 'bird', col: '--l-van' },
+  flock: { icon: 'bird', col: '--l-van' }, eaten: { icon: 'scoop', col: '--f-low' },
 };
 const PAID_BY: Record<string, string> = { cash: 'Cash', till: 'M-Pesa Till', paybill: 'M-Pesa Paybill' };
 const q = (x: any, p = '') => ({ n: +x[`${p}n`] || 0, b: +x[`${p}b`] || 0, c: +x[`${p}c`] || 0, j: +x[`${p}j`] || 0 });
@@ -53,6 +53,7 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'flock': return { title: `New flock in ${x.house}${x.breed ? ` · ${x.breed}` : ''}`,
       sub: `${+x.age_weeks} weeks old when placed · expected lay ${Math.round(+x.expected_lay * 100)}%${x.ended_on ? ` · left ${dlabel(x.ended_on)}${x.end_note ? ` (${x.end_note})` : ''}` : ''}${x.note ? ` · ${x.note}` : ''}`,
       end: `${n0(+x.hens)} hens` };
+    case 'eaten': return { title: `Feed eaten · ${x.house ?? house(x.house_id)}`, sub: x.note ?? 'Recorded by the house', end: `${n0(+x.kg)} kg` };
     case 'mill': return { title: `Feed milled · ${+x.tonnes} tonne${+x.tonnes === 1 ? '' : 's'}`,
       sub: `${x.bags != null ? `${n0(+x.bags)} bags into the feed store` : 'Into the feed store'}${x.note ? ` · ${x.note}` : ''}`, end: `+${n0(+x.tonnes * 1000)} kg` };
     case 'raw': return x.kind === 'count'
@@ -111,7 +112,7 @@ export function OutstandingCredits({ D, loc, limit = 6 }: { D: Dashboard; loc?: 
   const ui = useUI(), [all, setAll] = useState(false);
   const list = (D.credits ?? []).filter((c) => !loc || c.location_id === loc);
   const total = list.reduce((a, c) => a + Number(c.owed), 0);
-  const can = canEnter(D) && (D.me.role === 'manager' || D.me.role === 'pos');
+  const can = canEnter(D) && (D.me.role === 'manager' || D.me.role === 'pos' || D.me.role === 'clerk');
   const shown = all ? list : list.slice(0, limit);
   return <Card title="Outstanding credits" aside={<span className="muted">{list.length ? `${kes(total)} owed` : ''}</span>}>
     {list.length ? <div className="list">{shown.map((c) => {

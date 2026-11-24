@@ -8,7 +8,7 @@ import type { Dashboard } from '../lib/types';
 import {
   breakageForm, collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, expenseForm, flockForm, houseDayForm, houseNewForm, millForm,
   moveForm, mortForm, rawCountForm, rawInForm, receiveForm, recipeForm, saleForm, shopDayForm, staffForm, storeFeedInForm, storeFeedIssueForm,
-  storeMedInForm, storeMedIssueForm, supplyInForm, supplyOutForm, tankForm, waterIntakeForm, cashCountForm,
+  storeMedInForm, storeMedIssueForm, supplyInForm, supplyOutForm, tankForm, waterIntakeForm, cashCountForm, feedEatenForm,
 } from '../forms/forms';
 import { Icon } from './icons';
 import { openHelp, openSearch, replayTips, type TabInfo } from './Help';
@@ -33,9 +33,10 @@ const RUNS: Record<string, (c: Ctx) => void> = {
   leftover: (c) => c.ui.openForm(dispatchForm(c.D, LOC(c), { leftover: true })),
   damaged: (c) => c.ui.openForm(breakageForm(c.D, LOC(c))),
   shop_day: (c) => c.ui.openForm(shopDayForm(c.D, LOC(c))),
-  credit_paid: (c) => c.ui.openForm(creditPaidForm(c.D, c.D.me.role === 'pos' ? LOC(c) : null)),
+  credit_paid: (c) => c.ui.openForm(creditPaidForm(c.D, c.D.me.role === 'pos' || c.D.me.role === 'clerk' ? LOC(c) : null)),
   expense: (c) => c.ui.openForm(expenseForm(c.D, LOC(c), c.D.me.role === 'manager')),
-  move: (c) => c.ui.openForm(moveForm(c.D, c.D.me.role === 'pos' ? LOC(c) : null)),
+  move: (c) => c.ui.openForm(moveForm(c.D, c.D.me.role === 'pos' || c.D.me.role === 'clerk' ? LOC(c) : null)),
+  feed_eaten: (c) => c.ui.openForm(feedEatenForm(c.D)),
   tank: (c) => c.ui.openForm(tankForm(c.D)),
   water: (c) => c.ui.openForm(waterIntakeForm(c.D)),
   collect: (c) => c.ui.openForm(collectForm(c.D)),

@@ -65,7 +65,7 @@ select t_as('00000000-0000-0000-0000-000000000003');
 select rpc_collect_eggs('A',180,0,2,6,0);
 select rpc_collect_eggs('B',120,0,4,4,0);
 select t_err($$select rpc_collect_eggs('A',0,0,0,0,0)$$, 'Enter the number');
-select t_err($$select rpc_record_sale('FARM',30,0,0,0,450,0,0)$$, 'not available to your role');
+select t_err($$select rpc_record_sale('TUALA',30,0,0,0,450,0,0)$$, 'own location');   -- the clerk sells at the farm counter only (24 Nov)
 -- 200 kg = 63% (watch). Using 50 kg -> 150 kg = 48% (low): band drop must notify
 do $$ declare r jsonb; begin
   r := rpc_feed('use', 50, 'Both', 'Morning feed');

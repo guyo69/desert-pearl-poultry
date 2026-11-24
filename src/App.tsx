@@ -70,11 +70,12 @@ const TABS: Record<string, Tab> = {
 const ROLE_TABS: Record<Role, string[]> = {
   owner: ['ov', 'stock', 'money', 'report', 'activity', 'alerts', 'feed', 'mill', 'water', 'health', 'settings'],
   manager: ['alerts', 'ov', 'stock', 'report', 'health', 'feed', 'mill', 'water', 'money', 'records', 'activity', 'settings'],
-  clerk: ['home', 'feed', 'water', 'health', 'records', 'me'],
+  // the production clerk also runs the farm counter (24 Nov 2026): its sales and money
+  clerk: ['home', 'psales', 'pmoney', 'feed', 'water', 'health', 'records', 'me'],
   store: ['store', 'mill', 'feed', 'meds', 'srecords', 'me'],
   pos: ['today', 'pstock', 'psales', 'pmoney', 'me'],
 };
-const ROLE_NAME: Record<Role, string> = { owner: 'Owner', manager: 'Farm Manager', clerk: 'Production Clerk', store: 'Inventory Clerk', pos: 'Sales point' };
+const ROLE_NAME: Record<Role, string> = { owner: 'Owner', manager: 'Farm Manager', clerk: 'Production Clerk and farm counter', store: 'Inventory Clerk', pos: 'Sales point' };
 
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine);
@@ -267,7 +268,9 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
   };
   const loc = D.locations.find((l) => l.id === D.me.location_id);
   const forms = () => import('./forms/forms');
-  const fab = D.me.role === 'clerk' ? { icon: 'egg', label: 'Collection', f: () => forms().then((m) => ui.openForm(m.collectForm(D))) }
+  // the production clerk's counter screens get the sale button; the farm screens, egg collection
+  const fab = D.me.role === 'clerk' && (tab === 'psales' || tab === 'pmoney') ? { icon: 'plus', label: 'Sale', f: () => forms().then((m) => ui.openForm(m.saleForm(D, 'FARM'))) }
+    : D.me.role === 'clerk' ? { icon: 'egg', label: 'Collection', f: () => forms().then((m) => ui.openForm(m.collectForm(D))) }
     : D.me.role === 'pos' ? { icon: 'plus', label: 'Sale', f: () => forms().then((m) => ui.openForm(m.saleForm(D, D.me.location_id!))) } : null;
   const title = TABS[tab].label === 'Home' || TABS[tab].label === 'Today' ? loc?.name ?? 'Desert Pearl' : TABS[tab].label;
   const props = { D, version, go, signOut };

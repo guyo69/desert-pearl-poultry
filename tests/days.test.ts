@@ -35,7 +35,7 @@ describe('the farm manager list', () => {
   it('names each person by their job', () => {
     expect(whoIs(p({}))).toBe('Outlet attendant, Tuala Egg Shop');
     expect(whoIs(p({ van: true, place: 'Van' }))).toBe('Van driver');
-    expect(whoIs(p({ role: 'clerk' }))).toBe('Production clerk');
+    expect(whoIs(p({ role: 'clerk' }))).toBe('Production clerk and farm counter');
   });
   it('says what was missed and when they last used the app', () => {
     expect(rankNote(p({ counted: 3, done: 2, last_missed: { day: '2026-11-16', label: '', missing: ['closing count'] }, last_entry: '2026-11-17T06:12:00Z' }), '2026-11-17'))

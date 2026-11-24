@@ -12,7 +12,8 @@ import type { Dashboard } from './types';
 // ---------------------------------------------------------------------------- what search can open
 /** Forms that search and the how-to steps can open, with who can use them (ui/Help.tsx runs them). */
 export interface ActionMeta { id: string; label: string; keywords: string; who: Who[]; enter?: boolean; /** the name a role knows it by */ as?: Partial<Record<Who, string>> }
-const SHOP: Who[] = ['pos'], ROAD: Who[] = ['pos', 'van'];
+// the production clerk also runs the farm counter (24 Nov 2026)
+const SHOP: Who[] = ['pos', 'clerk'], ROAD: Who[] = ['pos', 'van', 'clerk'];
 export const ACTION_META: ActionMeta[] = [
   { id: 'sale', label: 'Record a sale', keywords: 'sell sold customer cash till paybill mpesa credit', who: ROAD, enter: true },
   { id: 'count_open', label: 'Opening count', keywords: 'start morning count stock open', who: SHOP, enter: true },
@@ -21,16 +22,17 @@ export const ACTION_META: ActionMeta[] = [
   { id: 'receive', label: 'Eggs arrived', keywords: 'receive load arrive arrived stock in transfer delivery count', who: ['pos', 'van', 'clerk', 'manager'], enter: true, as: { van: 'Eggs loaded' } },
   { id: 'dispatch', label: 'Send eggs to another location', keywords: 'issue eggs deliver transfer send outlet van dispatch', who: ['pos', 'van', 'clerk', 'manager'], enter: true, as: { van: 'Deliver eggs', clerk: 'Send eggs to an outlet or the van', pos: 'Send eggs' } },
   { id: 'leftover', label: 'Drop off what is left on the van', keywords: 'left over empty end of day van', who: ['van'], enter: true },
-  { id: 'damaged', label: 'Damaged eggs', keywords: 'broken spoilt breakage loss damaged', who: ROAD, enter: true },
+  { id: 'damaged', label: 'Damaged eggs', keywords: 'broken spoilt breakage loss damaged', who: ['pos', 'van'], enter: true },
   { id: 'shop_day', label: 'Daily stock sheet', keywords: 'stock sheet book closed day', who: SHOP, enter: true },
-  { id: 'credit_paid', label: 'Credit paid back', keywords: 'credit debt owe customer paid pay back', who: ['pos', 'van', 'manager'], enter: true },
-  { id: 'expense', label: 'Record an expense', keywords: 'expense spend paid cost', who: ['pos', 'van', 'manager'], enter: true },
-  { id: 'move', label: 'Bank or move money', keywords: 'bank deposit mpesa paybill move money cash', who: ['pos', 'van', 'manager'], enter: true },
+  { id: 'credit_paid', label: 'Credit paid back', keywords: 'credit debt owe customer paid pay back', who: ['pos', 'van', 'clerk', 'manager'], enter: true },
+  { id: 'expense', label: 'Record an expense', keywords: 'expense spend paid cost', who: ['pos', 'van', 'clerk', 'manager'], enter: true },
+  { id: 'move', label: 'Bank or move money', keywords: 'bank deposit mpesa paybill move money cash', who: ['pos', 'van', 'clerk', 'manager'], enter: true },
   { id: 'tank', label: 'Tank level', keywords: 'water tank level reading refill', who: ['clerk', 'manager'], enter: true },
   { id: 'water', label: 'Water drunk', keywords: 'water litres drink house', who: ['clerk', 'manager'], enter: true },
   { id: 'collect', label: 'Egg collection', keywords: 'eggs collect collection grade cracked jumbo damaged house', who: ['clerk', 'manager'], enter: true },
   { id: 'house_day', label: 'Daily house sheet', keywords: 'house sheet whole day farm book', who: ['clerk', 'manager'], enter: true },
   { id: 'mortality', label: 'Record deaths', keywords: 'mortality dead died deaths birds', who: ['clerk', 'manager'], enter: true },
+  { id: 'feed_eaten', label: 'Feed eaten', keywords: 'feed eaten ate consumption house bags kg chakula', who: ['clerk', 'manager'], enter: true },
   { id: 'confirm', label: 'Confirm what the store issued', keywords: 'confirm feed medicine arrived store', who: ['clerk', 'manager'], enter: true },
   { id: 'feed_in', label: 'Feed received', keywords: 'feed delivery bags supplier received', who: ['store', 'manager'], enter: true },
   { id: 'feed_issue', label: 'Issue feed to a house', keywords: 'feed issue house bags feeding', who: ['store', 'manager'], enter: true },
@@ -69,6 +71,7 @@ export const SECTIONS: Section[] = [
   { title: 'Medicine & vaccine store', tabs: ['health', 'meds'], keywords: 'medicine vaccine store stock drugs' },
   { title: 'Other supplies', tabs: ['meds'], keywords: 'supplies trays packaging cleaning', who: ['store'] },
   { title: 'Running low', tabs: ['store'], keywords: 'low stock reorder running out', who: ['store'] },
+  { title: 'Feed in each house', tabs: ['feed'], keywords: 'feed eaten left house grams bird consumption', who: ['owner', 'manager', 'clerk'] },
   { title: 'Feed in store', tabs: ['feed'], keywords: 'feed store bags buffer stock left', who: ['owner', 'manager', 'clerk', 'store'] },
   { title: 'Daily use vs plan', tabs: ['feed'], keywords: 'feed use plan consumption', who: ['owner', 'manager', 'clerk', 'store'] },
   { title: 'Raw material store', tabs: ['mill'], keywords: 'raw material maize soybean bran mill can make', who: ['owner', 'manager', 'store'] },

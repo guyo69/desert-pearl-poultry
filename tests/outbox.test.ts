@@ -1,5 +1,5 @@
 // Working with no connection: what waits on the phone, and how it is sent.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const kept: unknown[] = [];
@@ -25,7 +25,9 @@ describe('the business day', () => {
 
 describe('the list of entries that may wait', () => {
   it('matches the server', () => {
-    const sql = readFileSync('supabase/migrations/20261112000026_offline_outbox.sql', 'utf8');
+    // the latest migration that defines _queueable()
+    const file = readdirSync('supabase/migrations').filter((f) => readFileSync(`supabase/migrations/${f}`, 'utf8').includes('function public._queueable()')).sort().pop();
+    const sql = readFileSync(`supabase/migrations/${file}`, 'utf8');
     const server = new Set([...sql.split('_queueable()')[1].split('$$')[1].matchAll(/'(rpc_[a-z_]+)'/g)].map((m) => m[1]));
     expect([...server].sort()).toEqual([...QUEUEABLE].sort());
   });

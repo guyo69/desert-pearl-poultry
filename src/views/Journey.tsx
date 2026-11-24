@@ -4,10 +4,10 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { type Gap, type MyWeek, type Ranking, loadGaps, loadMyWeek, loadRanking } from '../lib/api';
 import { rankNote, rate, weekCount, weekNote, whoIs } from '../lib/days';
 import { dlabel, dshort, eggs, kes } from '../lib/format';
-import { balance, canEnter, closedToday, feedUsed, isVan, locName, mix, produced, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
+import { balance, canEnter, closedToday, feedHouse, feedUsed, isVan, locName, mix, produced, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import {
-  millForm, storeFeedInForm, storeFeedIssueForm, collectForm, confirmIssueForm, countForm, dispatchForm, houseDayForm, moveForm, mortForm, receiveForm, saleForm, shopDayForm, tankForm, waterIntakeForm,
+  feedEatenForm, millForm, storeFeedInForm, storeFeedIssueForm, collectForm, confirmIssueForm, countForm, dispatchForm, houseDayForm, moveForm, mortForm, receiveForm, saleForm, shopDayForm, tankForm, waterIntakeForm,
 } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
@@ -48,21 +48,45 @@ function Steps({ D, title, steps, aside }: { D: Dashboard; title: string; steps:
 
 const has = (D: Dashboard, loc: string, day: string, kind: string) => D.stock_daily.some((r) => r.location_id === loc && r.d === day && r.kind === kind);
 
-/** Production clerk: the order the farm day is usually done in. */
+/**
+ * Production clerk: the order the farm day is usually done in. Since 24 Nov
+ * 2026 the production clerk also runs the farm counter (opening count, sales,
+ * closing count at FARM) and records the feed each house ate.
+ */
 export function ClerkSteps({ D }: { D: Dashboard }) {
   const ui = useUI(), t = D.today;
   const tank = tankInfo(D), feed = feedUsed(D, [t]);
+  const live = D.houses.filter((h) => h.active && h.birds_at_start > 0);
   const noWater = D.houses.filter((h) => !waterOn(D, [t], h.id)), noEggs = D.houses.filter((h) => !produced(D, [t], h.id));
+  const eatenOn = !!D.settings.feed_eaten_from && D.feed_houses !== undefined, noEaten = live.filter((h) => !feedHouse(D, t, h.id).eaten);
   const sent = has(D, 'FARM', t, 'out');
   const pendFeed = (D.store_pending ?? []).filter((x) => x.kind === 'feed');
+  const farm = D.locations.find((l) => l.id === 'FARM');
+  const opened = D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'open');
+  const closed = D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'close');
+  const s = salesOn(D, [t], 'FARM'), resting = !!farm && closedToday(D, farm) && !opened && !s.cnt;
+  const counter: Step[] = farm ? [
+    { label: 'Open the farm counter', detail: opened ? 'Done: the counter started from a real count' : resting ? 'Closed today: open it only if you trade' : 'Count the eggs at the counter before the first sale',
+      done: opened, optional: resting, go: opened ? undefined : () => ui.openForm(countForm(D, 'FARM', 'open')), act: 'Count', work: 'check', icon: 'count' },
+  ] : [];
+  const counterEnd: Step[] = farm ? [
+    { label: 'Sales at the counter', detail: s.cnt ? `${s.cnt} sale${s.cnt === 1 ? '' : 's'} · ${eggs(s.pcs)}` : 'Record each sale as it happens', done: s.cnt > 0, optional: true,
+      go: () => ui.openForm(saleForm(D, 'FARM')), act: s.cnt ? 'New sale' : 'Record', work: 'sell', icon: 'receipt' },
+    { label: 'Close the farm counter', detail: closed ? 'Closed: stock and cash counted' : 'Count the eggs left and the cash in the drawer', done: closed, optional: resting,
+      go: () => ui.openForm(countForm(D, 'FARM', 'close')), act: 'Close', work: 'check', icon: 'count' },
+  ] : [];
   const steps: Step[] = [
     { label: 'Read the water tank', detail: tank && D.tank?.d === t ? `Read today: ${Math.round(tank.level * 100)}%` : 'First thing: how full is the tank?', done: D.tank?.d === t, go: () => ui.openForm(tankForm(D)), act: 'Read', work: 'check', icon: 'tank' },
+    ...counter,
     { label: 'Feed from the store', detail: pendFeed.length ? `${pendFeed.length} issue${pendFeed.length === 1 ? '' : 's'} to confirm: check what reached each house` : feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today, all confirmed` : 'The inventory clerk issues feed to each house; confirm what arrives',
       done: feed > 0 && !pendFeed.length, go: pendFeed[0] ? () => ui.openForm(confirmIssueForm(D, pendFeed[0])) : undefined, act: 'Confirm', work: 'in', icon: 'sack' },
     { label: 'Water drunk', detail: noWater.length ? `Still to record: ${noWater.map((h) => h.name).join(', ')}` : 'Every house recorded', done: !noWater.length, go: () => ui.openForm(waterIntakeForm(D)), work: 'check', icon: 'drop' },
     { label: 'Collect and grade the eggs', detail: noEggs.length ? `Still to collect: ${noEggs.map((h) => h.name).join(', ')}. Normal, jumbo, cracked, damaged.` : `${eggs(produced(D, [t]))} collected today`, done: !noEggs.length, go: () => ui.openForm(collectForm(D)), work: 'make', icon: 'egg' },
+    ...(eatenOn ? [{ label: 'Feed eaten', detail: noEaten.length ? `Still to record: ${noEaten.map((h) => h.name).join(', ')}` : `${Math.round(feedHouse(D, t).eaten)} kg eaten today, every house recorded`,
+      done: !noEaten.length, go: () => ui.openForm(feedEatenForm(D)), act: 'Record', work: 'check' as Work, icon: 'scoop' }] : []),
     { label: 'Deaths', detail: 'Record any birds that died, by house', done: D.farm_daily.some((r) => r.d === t && r.deaths > 0), optional: true, go: () => ui.openForm(mortForm(D)), act: 'Record', work: 'loss', icon: 'bird' },
     { label: 'Send eggs to the outlets', detail: sent ? 'Sent today. Each outlet confirms on arrival.' : 'Choose an outlet, enter the eggs, repeat for the next', done: sent, go: () => ui.openForm(dispatchForm(D, 'FARM')), act: 'Send', work: 'out', icon: 'truck' },
+    ...counterEnd,
   ];
   return <Steps D={D} title="Today on the farm" steps={steps} aside={<button className="lnk" onClick={() => ui.openForm(houseDayForm(D))}>Whole day in one sheet</button>} />;
 }
@@ -210,7 +234,8 @@ export function MissingDays({ D, gaps }: { D: Dashboard; gaps: Gap[] | null }) {
   const [all, setAll] = useState(false);
   if (!gaps?.length) return null;
   const shown = all ? gaps : gaps.slice(0, 5);
-  const open = (g: Gap) => ui.openForm(g.scope === 'outlet' ? (isVan(D, g.id) ? dispatchForm(D, g.id, { leftover: true }) : shopDayForm(D, g.id, g.day)) : houseDayForm(D, g.day));
+  const open = (g: Gap) => ui.openForm(g.scope === 'outlet' ? (isVan(D, g.id) ? dispatchForm(D, g.id, { leftover: true }) : shopDayForm(D, g.id, g.day))
+    : g.missing.every((m) => m === 'feed eaten') ? feedEatenForm(D, g.day) : houseDayForm(D, g.day));
   return <Card tip="gaps" title="Days with gaps" aside={<span className="chip sev-amber">{gaps.length}</span>}>
     <p className="muted" style={{ margin: '0 0 8px', fontSize: 13.5 }}>{gapSummary(gaps)}.{canEnter(D) ? ' Fill a missed day from the paper book, or mark an outlet closed.' : ' The farm manager or the person on duty fills these in.'}</p>
     <div className="list">{shown.map((g) => <div className="li" key={`${g.day}-${g.scope}-${g.id}`}>

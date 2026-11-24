@@ -10,6 +10,8 @@ export interface Settings {
   tank_capacity_l: number; water_drop_pct: number; water_ratio_min: number; water_ratio_max: number;
   cash_tol: number; unbanked_max: number; break_tol: number; lay_drop_pts: number;
   timezone: string; go_live: string | null;
+  /** first day feed eaten is expected for every house (absent on an older server) */
+  feed_eaten_from?: string | null;
 }
 export interface Location { id: string; name: string; short: string; kind: 'farm' | 'van' | 'shop'; sort: number; closed_dow?: number[] | null }
 export interface Account { id: string; name: string; kind: 'cash' | 'till' | 'paybill' | 'bank'; location_id: string | null; sort: number }
@@ -73,11 +75,14 @@ export interface Dashboard {
   /** every flock, current and earlier (absent on an older server) */
   flocks?: Flock[];
   raw?: RawMaterial[]; mill_daily?: { d: string; tonnes: number; batches: number }[];
+  /** per house per day: feed the store issued and feed recorded eaten; feed left in each house since feed_eaten_from (absent on an older server) */
+  feed_houses?: { d: string; house_id: string; issued: number; eaten: number }[];
+  feed_left?: { house_id: string; kg: number }[];
   notifications: Notice[];
 }
 
 export interface ActivityRow {
-  kind: 'collect' | 'mort' | 'feed' | 'water' | 'med' | 'xfer' | 'sale' | 'brk' | 'count' | 'issue' | 'money' | 'cash' | 'credit' | 'supply' | 'confirm' | 'raw' | 'mill' | 'flock';
+  kind: 'collect' | 'mort' | 'feed' | 'water' | 'med' | 'xfer' | 'sale' | 'brk' | 'count' | 'issue' | 'money' | 'cash' | 'credit' | 'supply' | 'confirm' | 'raw' | 'mill' | 'flock' | 'eaten';
   id: number; d: string; recorded_at: string; by_name: string | null; by_role: Role | null;
   location_id: string | null; voided: boolean; data: Record<string, any>;
 }

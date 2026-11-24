@@ -36,9 +36,9 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'clerk.next', tab: 'home', target: 'next', title: 'Start here', text: 'The big button is the one thing to do now.' },
     { id: 'clerk.steps', tab: 'home', target: 'steps', title: 'Your farm day, in order', text: 'Work down this list. Each step turns green when it is done.' },
     { id: 'clerk.eggs', tab: 'home', target: 'tile:Egg collection', title: 'Collect and grade', text: 'Normal, cracked, jumbo and damaged, house by house.' },
-    { id: 'clerk.send', tab: 'home', target: 'tile:Send eggs', title: 'Send eggs out', text: 'To an outlet or the van. They confirm on arrival.' },
+    { id: 'clerk.eaten', tab: 'home', target: 'tile:Feed eaten', title: 'Feed eaten', text: 'Each day, what the birds in each house ate.' },
+    { id: 'clerk.counter', tab: 'home', target: 'tile:Record sale', title: 'You run the farm counter', text: 'Open count, sales and close, as at an outlet.' },
     { id: 'clerk.week', tab: 'home', target: 'week', title: 'Your week', text: 'Each tick is a day with every step entered.' },
-    { id: 'clerk.flocks', tab: 'health', target: 'houses', title: 'New hens or a new house', text: 'Add them here. Earlier flocks keep their records.' },
     { id: 'clerk.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   store: [
@@ -92,10 +92,14 @@ export const TASKS: Record<Who, Task[]> = {
   clerk: [
     { title: 'Read the water tank', steps: ['First thing in the morning, read the tank level.', 'Record a new reading after every refill.'], action: 'tank', keywords: 'water level morning' },
     { title: 'Confirm what the store issued', steps: ['As feed or medicine reaches a house, open it.', 'Enter what actually arrived. Say what happened if less.'], action: 'confirm', keywords: 'feed medicine store arrived' },
+    { title: 'Open the farm counter', steps: ['Count the eggs on hand at the counter.', 'Save the opening count before the first sale.'], action: 'count_open', keywords: 'opening open morning counter' },
     { title: 'Water drunk', steps: ['Enter the litres each house drank.'], action: 'water', keywords: 'litres drink' },
     { title: 'Collect and grade the eggs', steps: ['Choose the house.', 'Enter normal, cracked, jumbo and damaged.', 'Or use the Daily house sheet for every house at once.'], action: 'collect', keywords: 'eggs collection grade' },
+    { title: 'Feed eaten', steps: ['Choose bags or kilograms.', 'Enter what the birds in each house ate today.', 'The app shows grams a bird and the feed left in the house.'], action: 'feed_eaten', keywords: 'feed eaten ate consumption' },
     { title: 'Record deaths', steps: ['Enter the birds that died, the house and the cause.'], action: 'mortality', keywords: 'dead died mortality birds' },
+    { title: 'Sell at the farm counter', steps: ['Enter the trays and pieces sold.', 'Split the money: cash, Till, Paybill or credit.', 'Credit needs the customer\'s name.'], action: 'sale', keywords: 'sell customer money counter' },
     { title: 'Send eggs out', steps: ['Choose an outlet or the van, enter the eggs, save.', 'They confirm the count on arrival.'], action: 'dispatch', keywords: 'issue send transfer outlet' },
+    { title: 'Close the farm counter', steps: ['Count the eggs left at the counter.', 'Count the cash in the drawer.', 'Bank the cash or move it to Paybill.'], action: 'count_close', keywords: 'closing evening end cash counter' },
     { title: 'New hens or a new house', steps: ['Open Flock health, Houses and flocks.', 'New flock: house, breed, hens, age and date.', 'Add house first for a new building.'], action: 'flock', keywords: 'flock breed placement expansion' },
   ],
   store: [
@@ -150,7 +154,9 @@ export const FAQS: Record<Who, Faq[]> = {
     ...COMMON,
   ],
   clerk: [
-    { q: 'Where do I record feed and medicine?', a: 'The inventory clerk issues them. You confirm what reached each house.' },
+    { q: 'Where do I record feed and medicine?', a: 'The inventory clerk issues them and you confirm what reached each house. Then record the feed each house ate with Feed eaten.' },
+    { q: 'Feed issued or feed eaten?', a: 'Issued is what left the store for a house. Eaten is what the birds finished. The rest is left in the house.' },
+    { q: 'Do I still sell at the farm counter?', a: 'Yes. Your own account now has Sales and Money. Open count in the morning, record each sale, close in the evening.' },
     { q: 'Cracked or damaged?', a: 'Cracked eggs can still be sold. Damaged or broken eggs are written off.' },
     { q: 'I forgot to record yesterday.', a: 'You can only record today. The farm manager can enter yesterday.' },
     { q: 'New hens arrived.', a: 'Houses and flocks, New flock. The flock already in the house keeps its records.' },

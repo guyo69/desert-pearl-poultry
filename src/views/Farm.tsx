@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import { rpc } from '../lib/api';
 import { addDays, daysBetween, dlabel, eggs, n0, pct, range } from '../lib/format';
-import { canEnter, collected, damagedAtFarm, deaths, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
+import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedLeft, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
 import {
-  collectForm, confirmIssueForm, dispatchForm, feedInForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
+  collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
   storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm,
 } from '../forms/forms';
 import type { Dashboard } from '../lib/types';
@@ -30,9 +30,16 @@ export function ClerkHome({ D, version, go }: ViewProps) {
       <Tile icon="list" label="Daily house sheet" work="sheet" onClick={() => ui.openForm(houseDayForm(D))} />
       <Tile icon="drop" label="Water drunk" work="check" onClick={() => ui.openForm(waterIntakeForm(D))} />
       <Tile icon="tank" label="Tank level" work="check" onClick={() => ui.openForm(tankForm(D))} />
+      <Tile icon="scoop" label="Feed eaten" work="check" onClick={() => ui.openForm(feedEatenForm(D))} />
       <Tile icon="bird" label="Deaths" work="loss" onClick={() => ui.openForm(mortForm(D))} />
       <Tile icon="truck" label="Send eggs" work="out" onClick={() => ui.openForm(dispatchForm(D, 'FARM'))} />
     </div>
+    {D.locations.some((l) => l.id === 'FARM') && <Card title="Farm counter" aside={<button className="lnk" onClick={() => go('psales')}>Sales</button>}>
+      <div className="tiles" style={{ margin: 0 }}>
+        <Tile icon="receipt" label="Record sale" work="sell" onClick={() => ui.openForm(saleForm(D, 'FARM'))} />
+        <Tile icon="cash" label="Credit paid" work="sell" onClick={() => ui.openForm(creditPaidForm(D, 'FARM'))} />
+        <Tile icon="count" label={D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'close') ? 'Counter closed ✓' : 'Close the counter'} work="check" onClick={() => ui.openForm(countForm(D, 'FARM', 'close'))} />
+      </div></Card>}
     <div className="grid2">
       <Card title="Today by house" aside={<span className="muted">{dlabel(D.today)}</span>}><div className="list">{D.houses.map((h, i) => {
         const q = collected(D, [D.today], h.id), dmg = damagedAtFarm(D, [D.today], h.id), laid = produced(D, [D.today], h.id), hens = hensNow(D, h.id), w = waterTrend(D, h.id);
@@ -76,19 +83,42 @@ function feedActions(D: Dashboard, ui: ReturnType<typeof useUI>) {
     <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button></>;
   if (D.me.role === 'manager') return <><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to a house</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button>
+    <button className="btn sm alt" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedUseForm(D))}><Icon name="list" />Feed used (no confirm)</button>{mill}</>;
+  if (D.me.role === 'clerk') return <button className="btn sm" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>;
   return undefined;
+}
+
+/**
+ * Feed in each house today (24 Nov 2026): what the store issued, what the
+ * production clerk recorded eaten, grams a bird, and feed left in the house
+ * since feed eaten began.
+ */
+function FeedHouses({ D }: { D: Dashboard }) {
+  const ui = useUI(), t = D.today, live = D.houses.filter((h) => h.active && h.birds_at_start > 0);
+  if (D.feed_houses === undefined || !D.settings.feed_eaten_from || !live.length) return null;
+  const can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
+  return <Card title="Feed in each house" aside={can ? <button className="lnk" onClick={() => ui.openForm(feedEatenForm(D))}>Feed eaten</button> : <span className="muted">{dlabel(t)}</span>}>
+    <div className="list">{live.map((h, i) => {
+      const f = feedHouse(D, t, h.id), hens = hensNow(D, h.id), left = feedLeft(D, h.id), g = hens && f.eaten ? (f.eaten * 1000) / hens : 0;
+      return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="scoop" /></span>
+        <div className="mid"><b>{h.name}</b><small>Issued today {n0(f.issued)} kg · eaten {f.eaten ? `${n0(f.eaten)} kg` : 'not recorded yet'}</small>
+          {g > 0 && <small>{n0(g)} g a bird{g < 90 || g > 140 ? ' · outside the usual 110 to 125 g' : ''}</small>}</div>
+        <div className="end">{left === null ? '–' : `${n0(Math.max(0, left))} kg`}<small>left in the house</small></div></div>; })}</div>
+    <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Left in the house is the feed the store issued to it since {dlabel(D.settings.feed_eaten_from)}, less what was recorded eaten.</p>
+  </Card>;
 }
 
 export function Feed({ D, version, go }: ViewProps) {
   const ui = useUI();
   return <>
     <StorePending D={D} />
+    <FeedHouses D={D} />
     <FeedCard D={D} actions={feedActions(D, ui)} />
     <Card title="Feed in store" aside={<span className="muted">shaded by buffer band</span>}><FeedStockChart D={D} /></Card>
     <Card title="Daily use vs plan"><FeedUseChart D={D} /></Card>
     {(D.raw ?? []).length > 0 && (D.me.role !== 'clerk') && <MillCard D={D} compact go={go} />}
-    <Card title="Feed records"><RecordList D={D} version={version} kinds={['feed', 'mill']} canVoid={false} limit={20} /></Card>
+    <Card title="Feed records"><RecordList D={D} version={version} kinds={['feed', 'mill', 'eaten']} canVoid={false} limit={20} /></Card>
   </>;
 }
 

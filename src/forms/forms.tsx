@@ -2,7 +2,7 @@
 // function behind it re-checks everything, so these checks are for speed only.
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, damagedAtFarm, dayLedger, feedInfo, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
+import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedLeft, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import type { Field, FormSpec, V } from '../ui/ui';
 
@@ -197,6 +197,40 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
       await rpc('rpc_water', { p_kind: 'intake', p_litres: v.l, p_house: v.house });
       const t = tankInfo(D);
       return t ? `Water intake saved. Tank now about ${n0(Math.max(0, t.litres - v.l))} L.` : 'Water intake saved.';
+    },
+  };
+}
+
+/**
+ * Feed eaten (24 Nov 2026): what the birds in each house ate, in bags or kg.
+ * Not a stock move: the store's issue is what leaves the feed store, and feed
+ * left in a house is what was issued to it less what was eaten.
+ */
+export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
+  const houses = D.houses.filter((h) => h.active && h.birds_at_start > 0), kgBag = D.settings.bag_kg || 50;
+  const kgOf = (v: V, id: string) => (v.unit === 'kg' ? +v[`k_${id}`] || 0 : (+v[`b_${id}`] || 0) * kgBag);
+  return {
+    title: 'Feed eaten',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>What the birds in each house ate today. Leave a house empty if you record it later.</p>,
+    fields: [
+      { type: 'select', id: 'unit', label: 'Count it in', options: [['bags', `Bags (${kgBag} kg)`], ['kg', 'Kilograms']] },
+      { type: 'group', show: (v) => v.unit !== 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `b_${h.id}`, label: h.name, suffix: 'bags', step: 0.5 })) },
+      { type: 'group', show: (v) => v.unit === 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `k_${h.id}`, label: h.name, suffix: 'kg' })) },
+      ...(D.me.role === 'manager' ? dateFields(D, 'Leave as today, or choose a skipped day (up to 62 days back).', day ?? D.today) : []),
+    ],
+    calc: (v) => <>{houses.map((h) => {
+      const kg = kgOf(v, h.id); if (!kg) return null;
+      const hens = hensNow(D, h.id), g = hens ? (kg * 1000) / hens : 0, left = feedLeft(D, h.id);
+      const odd = hens > 0 && (g < 60 || g > 180);
+      return <div key={h.id}><span>{h.name}</span><b style={odd ? { color: 'var(--f-low)' } : undefined}>{n0(kg)} kg{hens ? ` · ${n0(g)} g a bird${odd ? ', check the figure' : ''}` : ''}{left !== null && dayOf(D, v) === D.today ? ` · ${n0(Math.max(0, left - kg))} kg left in the house` : ''}</b></div>;
+    })}<Row l="Usual for laying hens" r="about 110 to 125 g a bird a day" /></>,
+    onSubmit: async (v) => {
+      const rows = houses.map((h) => ({ house: h.id, kg: Math.round(kgOf(v, h.id) * 10) / 10 })).filter((r) => r.kg > 0);
+      if (!rows.length) throw new Error('Enter the feed eaten for at least one house.');
+      if (rows.some((r) => r.kg < 0)) throw new Error('Feed eaten cannot be below zero.');
+      await rpc('rpc_feed_eaten', { p_rows: rows, p_date: dateArg(D, v) });
+      const kg = rows.reduce((a, r) => a + r.kg, 0);
+      return `${n0(kg)} kg eaten recorded for ${rows.length === 1 ? D.houses.find((h) => h.id === rows[0].house)?.name : `${rows.length} houses`}${onDay(D, v)}.`;
     },
   };
 }
@@ -805,7 +839,7 @@ export function creditPaidForm(D: Dashboard, loc: string | null, pick?: Credit):
  * received fill in from the records; the closing count shows any gap.
  */
 export function shopDayForm(D: Dashboard, loc: string, day?: string): FormSpec {
-  const exp = balance(D, cashAcc(loc)), blind = D.me.role === 'pos';
+  const exp = balance(D, cashAcc(loc)), blind = countsBlind(D);
   const book = (v: V) => dayLedger(D, loc, dayOf(D, v));
   const all = (v: V) => v.grades === 'all';
   const sold = (v: V) => ({ n: v.s_n || 0, b: all(v) ? v.s_b || 0 : 0, c: all(v) ? v.s_c || 0 : 0, j: all(v) ? v.s_j || 0 : 0 });

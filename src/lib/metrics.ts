@@ -38,6 +38,18 @@ export const locColor = (id: string) => LOC_COLORS[id] ?? '--muted';
 export const canEnter = (D: Dashboard) => D.me.role !== 'owner';
 /** The mobile van: no opening or closing counts, ends each day empty. */
 export const isVan = (D: Dashboard, loc: string | null | undefined) => D.locations.find((l) => l.id === loc)?.kind === 'van';
+/** Where this person sells: an attendant's or the van's own place, or the farm counter for the production clerk (24 Nov 2026). */
+export const counterOf = (D: Dashboard): string | null => D.me.role === 'pos' ? D.me.location_id
+  : D.me.role === 'clerk' && D.locations.some((l) => l.id === 'FARM') ? 'FARM' : null;
+/** Counts and cash are blind for the people at a counter: attendants, the van and the production clerk at the farm counter. */
+export const countsBlind = (D: Dashboard) => D.me.role === 'pos' || D.me.role === 'clerk';
+/** Feed per house per day: what the store issued and what was recorded eaten. */
+export function feedHouse(D: Dashboard, day: string, house?: string) {
+  const rows = (D.feed_houses ?? []).filter((r) => r.d === day && (!house || r.house_id === house));
+  return { issued: rows.reduce((a, r) => a + +r.issued, 0), eaten: rows.reduce((a, r) => a + +r.eaten, 0) };
+}
+/** Feed left in a house: issued to it since feed eaten began, less what was eaten. Null when not known yet. */
+export const feedLeft = (D: Dashboard, house: string): number | null => { const r = (D.feed_left ?? []).find((x) => x.house_id === house); return r ? +r.kg : null; };
 /** ISO weekday of a YYYY-MM-DD date: 1 = Monday … 7 = Sunday. */
 export const isoDow = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
 /** A sales point's regular closing day (Sunday unless changed in the database). */
@@ -275,7 +287,9 @@ export function alerts(D: Dashboard): Alert[] {
 /** Alerts for the signed-in person: their role, and for sales points only their own location. */
 export function alertsFor(D: Dashboard): Alert[] {
   const me = D.me;
-  return alerts(D).filter((a) => a.to.includes(me.role) && (me.role !== 'pos' || !a.loc || a.loc === me.location_id));
+  // the production clerk also runs the farm counter: its outlet alerts reach them too
+  return alerts(D).filter((a) => (a.to.includes(me.role) || (me.role === 'clerk' && a.to.includes('pos') && a.loc === 'FARM'))
+    && (me.role !== 'pos' || !a.loc || a.loc === me.location_id));
 }
 
 /* ---------------- weekly intelligence ---------------- */
