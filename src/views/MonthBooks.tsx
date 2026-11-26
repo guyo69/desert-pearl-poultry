@@ -23,7 +23,10 @@ export function monthsFrom(first: string, today: string): string[] {
 
 /** Builds the month's workbook on the phone and saves it. Returns the month's name. */
 export async function downloadMonth(D: Dashboard, m: string): Promise<string> {
-  const [book, mod] = await Promise.all([rpc<MonthBook>('rpc_month_book', { p_month: m }), import('../lib/monthBook')]);
+  const end = new Date(`${m}T00:00:00Z`); end.setUTCMonth(end.getUTCMonth() + 1); end.setUTCDate(0);
+  const [book, mod, fixes] = await Promise.all([rpc<MonthBook>('rpc_month_book', { p_month: m }), import('../lib/monthBook'),
+    rpc<MonthBook['corrections']>('rpc_corrections', { p_from: m, p_to: end.toISOString().slice(0, 10) }).catch(() => [])]);
+  book.corrections = fixes ?? [];
   // the van has no counts; its tab says what was left on board instead
   book.locations = book.locations.map((l) => ({ ...l, kind: D.locations.find((x) => x.id === l.id)?.kind }));
   const { bytes, filename } = mod.buildMonthBook(book);

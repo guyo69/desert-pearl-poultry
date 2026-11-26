@@ -12,7 +12,7 @@ import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, Seg, SkelList } from '../ui/widgets';
 import { BackupCodes, MfaEnroll, NewPassword, RecoveryEmail } from './Auth';
-import { RecordList } from './common';
+import { MistakeReports, RecordList } from './common';
 import { MonthBooks } from './MonthBooks';
 import type { ViewProps } from './Management';
 
@@ -59,7 +59,8 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
     <p className="muted small">Your account will be protected by your password only.</p>
     <CodePrompt label="Turn off" onDone={() => { ui.close(); ui.toast('Two-step sign-in is off.'); requestReload(); }} action={(code) => auth('mfa_disable', { code })} /></>);
 
-  return <Card title="My account" aside={<span className="muted">{me.display_name}{me.display_name === ROLE[me.role] ? '' : ` · ${ROLE[me.role]}`}</span>}>
+  return <>{me.role !== 'manager' && me.role !== 'owner' && <MistakeReports D={D} version={D.version ?? 0} mine />}
+  <Card title="My account" aside={<span className="muted">{me.display_name}{me.display_name === ROLE[me.role] ? '' : ` · ${ROLE[me.role]}`}</span>}>
     <div className="list">
       <div className="li"><span className="av" style={{ background: 'var(--surface-2)', color: 'var(--fg)' }}><Icon name="user" /></span><div className="mid"><b>Username</b><small>{me.username}</small></div></div>
       <div className="li"><span className="av" style={{ background: 'var(--primary)' }}><Icon name="key" /></span><div className="mid"><b>Password</b>
@@ -80,7 +81,7 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
         <button className="btn sm alt" onClick={() => { ui.setStepped(!ui.stepped); ui.toast(ui.stepped ? 'Forms now show every question on one page.' : 'Forms now ask one question at a time.'); }}>{ui.stepped ? 'All on one page' : 'One at a time'}</button></div>
       <div className="li"><span className="av" style={{ background: 'var(--muted)' }}><Icon name="logout" /></span><div className="mid"><b>Sign out</b><small>Sessions end by themselves after 12 hours.</small></div>
         <div className="end"><button className="act" onClick={() => signOut(false)}>This device</button><button className="act" onClick={() => signOut(true)}>Everywhere</button></div></div>
-    </div></Card>;
+    </div></Card></>;
 }
 
 function Staff({ D }: ViewProps) {

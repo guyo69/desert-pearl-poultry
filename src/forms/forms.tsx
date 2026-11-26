@@ -1016,12 +1016,93 @@ export function cashCountForm(_D: Dashboard, loc: string): FormSpec {
 }
 
 /* ---------------- corrections ---------------- */
-export const voidForm = (kind: string, id: number, what: string): FormSpec => ({
-  title: 'Correct a record',
-  intro: <div className="calc"><div><span>{what}</span></div><div><span>The record stays in the history, marked as corrected. Stock and money are recalculated without it.</span></div></div>,
-  fields: [{ type: 'text', id: 'reason', label: 'Reason', placeholder: 'e.g. entered twice, wrong quantity' }],
-  submit: 'Mark as corrected',
-  onSubmit: async (v) => { await rpc('rpc_void', { p_kind: kind, p_id: id, p_reason: v.reason }); return 'Record corrected. Enter the right figures as a new record if needed.'; },
+/* ---------------- correcting a mistake (26 Nov 2026) ---------------- */
+/** Anyone: tell the farm manager a record is wrong, and what the right figure is. */
+export const reportMistakeForm = (kind: string, id: number, what: string): FormSpec => ({
+  title: 'Report a mistake',
+  intro: <div className="calc"><div><span>{what}</span></div><div><span>The farm manager corrects it. The record stays in the history, marked as corrected.</span></div></div>,
+  fields: [{ type: 'text', id: 'what', label: 'What is wrong, and what is right?', placeholder: 'e.g. I typed 30 trays, it was 20' }],
+  submit: 'Send to the farm manager',
+  steps: false,
+  onSubmit: async (v) => {
+    if (!String(v.what ?? '').trim()) throw new Error('Say what is wrong and what the right figure is.');
+    await rpc('rpc_report_mistake', { p_kind: kind, p_id: id, p_what: String(v.what).trim() });
+    return 'Sent. The farm manager will correct it.';
+  },
+});
+
+/**
+ * The farm manager corrects a record: the right figures, prefilled with what
+ * was entered, or Remove it when it should not exist. The wrong record is
+ * marked corrected and the right one saved for the same day (rpc_correct).
+ */
+export function correctForm(D: Dashboard, r: { kind: string; id: number; d: string; data: Record<string, any> }, what: string, report?: { id: number; what: string; by: string }): FormSpec {
+  const x = r.data, q = (p = '') => ({ n: (+x[`${p}n`] || 0) + (+x[`${p}b`] || 0), c: +x[`${p}c`] || 0, j: +x[`${p}j`] || 0 });
+  const eggsAt = (p: string, label: string, def: { n: number; c: number; j: number }): Field[] => [
+    { type: 'eggs', id: `${p}n`, label: `${label}: normal`, def: def.n }, { type: 'eggs', id: `${p}c`, label: `${label}: cracked`, def: def.c },
+    { type: 'num', id: `${p}j`, label: `${label}: jumbo`, suffix: 'pc', def: def.j }];
+  let fields: Field[] = [], build: (v: V) => Record<string, unknown> = () => ({});
+  switch (r.kind) {
+    case 'sale':
+      fields = [...eggsAt('', 'Sold', q()),
+        { type: 'pair', fields: [{ type: 'num', id: 'cash', label: 'Cash', suffix: 'KES', def: +x.cash }, { type: 'num', id: 'till', label: 'M-Pesa Till', suffix: 'KES', def: +x.till }] },
+        { type: 'pair', fields: [{ type: 'num', id: 'paybill', label: 'M-Pesa Paybill', suffix: 'KES', def: +x.paybill }, { type: 'num', id: 'credit', label: 'Credit', suffix: 'KES', def: +x.credit || 0 }] },
+        { type: 'text', id: 'customer', label: 'Customer (needed for credit)', def: x.customer ?? '' }];
+      build = (v) => ({ n: v.n, c: v.c, j: v.j, cash: v.cash, till: v.till, paybill: v.paybill, credit: v.credit, customer: v.customer });
+      break;
+    case 'count': fields = eggsAt('', 'Counted', q('cnt_')); build = (v) => ({ n: v.n, c: v.c, j: v.j }); break;
+    case 'issue': fields = [...eggsAt('', x.kind === 'out' ? 'Given away' : 'Taken in', q()), { type: 'text', id: 'party', label: 'To or from', def: x.party ?? '' }];
+      build = (v) => ({ n: v.n, c: v.c, j: v.j, party: v.party }); break;
+    case 'collect': fields = [...eggsAt('', 'Collected', q()), { type: 'num', id: 'dmg', label: 'Damaged', suffix: 'pc', def: +x.dmg || 0 }];
+      build = (v) => ({ n: v.n, c: v.c, j: v.j, dmg: v.dmg }); break;
+    case 'xfer': fields = [...eggsAt('sent_', 'Sent', q('sent_')), ...(x.status === 'received'
+      ? [...eggsAt('recv_', 'Arrived good', q('recv_')), { type: 'num', id: 'recv_dmg', label: 'Arrived damaged', suffix: 'pc', def: +x.recv_dmg || 0 } as Field] : [])];
+      build = (v) => ({ sent_n: v.sent_n, sent_c: v.sent_c, sent_j: v.sent_j, ...(x.status === 'received' ? { recv_n: v.recv_n, recv_c: v.recv_c, recv_j: v.recv_j, recv_dmg: v.recv_dmg } : {}) }); break;
+    case 'brk': fields = [{ type: 'select', id: 'item', label: 'Kind of egg', options: [['N', 'Normal'], ['C', 'Cracked'], ['J', 'Jumbo']], def: x.item },
+      { type: 'num', id: 'qty', label: 'Damaged', suffix: 'pc', def: +x.qty }]; build = (v) => ({ item: v.item, qty: v.qty }); break;
+    case 'cash': fields = [{ type: 'num', id: 'counted', label: 'Cash counted', suffix: 'KES', def: +x.counted }]; build = (v) => ({ counted: v.counted }); break;
+    case 'mort': fields = [{ type: 'num', id: 'birds', label: 'Birds that died', suffix: 'birds', def: +x.birds }]; build = (v) => ({ birds: v.birds }); break;
+    case 'water': fields = [{ type: 'num', id: 'litres', label: x.kind === 'tank' ? 'Tank reading' : 'Water drunk', suffix: 'L', def: +x.litres }]; build = (v) => ({ litres: v.litres }); break;
+    case 'eaten': fields = [{ type: 'num', id: 'kg', label: 'Feed eaten', suffix: 'kg', def: +x.kg }]; build = (v) => ({ kg: v.kg }); break;
+    case 'money': fields = [{ type: 'num', id: 'amount', label: x.kind === 'expense' ? 'Amount paid' : 'Amount moved', suffix: 'KES', def: +x.amount },
+      ...(x.kind === 'move' ? [{ type: 'num', id: 'fee', label: 'Charges', suffix: 'KES', def: +x.fee || 0 } as Field] : [])];
+      build = (v) => ({ amount: v.amount, ...(x.kind === 'move' ? { fee: v.fee } : {}) }); break;
+  }
+  return {
+    title: 'Correct a record',
+    steps: false,
+    intro: <div className="calc"><div><span>{what}</span></div>
+      {report && <div><span>Reported by {report.by}: {report.what}</span></div>}
+      <div><span>For {dlabel(r.d)}. The wrong record stays in the history, marked as corrected, and the right one is saved for the same day. Stock counts after it keep their figures, and the monthly workbook follows.</span></div></div>,
+    fields: [
+      { type: 'select', id: 'mode', label: 'What to do', options: [['fix', 'Enter the right figures'], ['remove', 'Remove it: it should not have been entered']] },
+      { type: 'group', show: (v) => v.mode !== 'remove', fields },
+      { type: 'text', id: 'reason', label: 'Reason', placeholder: 'e.g. typed 30 instead of 20', def: report ? report.what.slice(0, 120) : '' },
+    ],
+    submit: 'Save the correction',
+    calc: r.kind === 'sale' ? (v) => {
+      if (v.mode === 'remove') return null;
+      const list = priceOf(D, { n: v.n || 0, b: 0, c: v.c || 0, j: v.j || 0 }), paid = (v.cash || 0) + (v.till || 0) + (v.paybill || 0) + (v.credit || 0);
+      return <><Row l="List price for these eggs" r={kes(list)} /><Row l="Payments add up to" r={kes(paid)} />
+        {paid !== list && <div><span className="muted">The sale is saved at what was paid. Change the payments if the price was the list price.</span></div>}</>;
+    } : undefined,
+    onSubmit: async (v) => {
+      if (!String(v.reason ?? '').trim()) throw new Error('Give the reason for the correction.');
+      if (r.kind === 'sale' && v.mode !== 'remove' && (v.credit || 0) > 0 && !String(v.customer ?? '').trim()) throw new Error('Credit needs the customer\'s name.');
+      await rpc('rpc_correct', { p_kind: r.kind, p_id: r.id, p_reason: String(v.reason).trim(), p_new: v.mode === 'remove' ? { remove: true } : build(v), p_report: report?.id ?? null });
+      return v.mode === 'remove' ? 'Removed. It stays in the history, marked as corrected.' : `Corrected for ${dlabel(r.d)}.`;
+    },
+  };
+}
+
+/** The farm manager answers a report with no change. */
+export const noChangeForm = (id: number, what: string): FormSpec => ({
+  title: 'No change needed',
+  intro: <div className="calc"><div><span>{what}</span></div></div>,
+  fields: [{ type: 'text', id: 'answer', label: 'Why no change is needed', placeholder: 'e.g. checked the paper book, the figure is right' }],
+  submit: 'Answer',
+  steps: false,
+  onSubmit: async (v) => { await rpc('rpc_mistake_close', { p_id: id, p_answer: String(v.answer ?? '').trim() }); return 'Answered.'; },
 });
 
 /* ---------------- me ---------------- */

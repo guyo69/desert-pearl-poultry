@@ -1,10 +1,11 @@
 // Pieces shared by several screens: activity rows, the record list, notices.
 import { useEffect, useState } from 'react';
-import { loadActivity } from '../lib/api';
+import { loadActivity, rpc } from '../lib/api';
 import { dlabel, eggs, kes, n0, timeOf } from '../lib/format';
 import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
-import { creditPaidForm, voidForm } from '../forms/forms';
+import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '../forms/forms';
+import { type MistakeReport, asRow, canCorrect, kindName } from '../lib/corrections';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, SkelList, sevVar } from '../ui/widgets';
@@ -68,12 +69,17 @@ const enteredOn = (r: ActivityRow) => new Date(new Date(r.recorded_at).getTime()
 
 export function RecordRow({ D, r, canVoid }: { D: Dashboard; r: ActivityRow; canVoid: boolean }) {
   const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r);
-  const voidable = canVoid && !r.voided && !(r.kind === 'money' && r.data.kind === 'variance') && !(r.kind === 'brk' && r.data.transit);
+  // the farm manager corrects; everyone else (the owner too) reports a mistake to the farm manager
+  void canVoid;
+  const label = `${t.title} · ${t.end}`;
+  const fix = D.me.role === 'manager' && canCorrect(r, D.today) === true;
+  const report = !r.voided && D.me.role !== 'manager' && !['flock'].includes(r.kind);
   return (
     <div className={`li${r.voided ? ' void' : ''}`}>
       <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
-      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · corrected: ${r.data.void_reason}` : ''}</small></div>
-      <div className="end">{t.end}{voidable && <div><button className="act" onClick={() => ui.openForm(voidForm(r.kind, r.id, `${t.title} · ${t.end}`))}>Correct</button></div>}</div>
+      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
+      <div className="end">{t.end}{fix && <div><button className="act" onClick={() => ui.openForm(correctForm(D, r, label))}>Correct</button></div>}
+        {report && <div><button className="act quiet" onClick={() => ui.openForm(reportMistakeForm(r.kind, r.id, label))}>Mistake?</button></div>}</div>
     </div>
   );
 }
@@ -132,4 +138,31 @@ export function NoticeList({ D }: { D: Dashboard }) {
   return <div className="alerts">{D.notifications.slice(0, 20).map((n) => (
     <div className="alert" key={n.id} style={n.read ? { opacity: 0.7 } : undefined}><span className="stripe" style={{ background: sevVar(n.sev) }} />
       <div style={{ minWidth: 0 }}><b>{n.title}</b><p>{n.body}{n.body ? ' · ' : ''}{dlabel(n.created_at.slice(0, 10))} {timeOf(n.created_at)}</p></div></div>))}</div>;
+}
+
+/**
+ * Mistakes reported (26 Nov 2026). The farm manager and owner see every open
+ * report with the record it is about; the farm manager corrects it or answers
+ * that no change is needed. Field staff see their own reports and the answer.
+ */
+export function MistakeReports({ D, version, mine }: { D: Dashboard; version: number; mine?: boolean }) {
+  const ui = useUI();
+  const [list, setList] = useState<MistakeReport[] | null>(null);
+  useEffect(() => { rpc<MistakeReport[]>('rpc_mistakes', { p_open_only: !mine }).then(setList).catch(() => setList([])); }, [version, mine]);
+  if (!list || (!mine && !list.length) || (mine && !list.length)) return null;
+  const mgr = D.me.role === 'manager';
+  return <Card tip="mistakes" title={mine ? 'Mistakes you reported' : 'Mistakes reported'} aside={<span className={`chip ${list.some((m) => m.status === 'open') ? 'sev-amber' : 'sev-ok'}`}>{list.filter((m) => m.status === 'open').length} open</span>}>
+    <div className="list">{list.map((m) => {
+      const row = m.record ? asRow(m.kind, m.record) : null, t = row ? describe(D, row) : null, label = t ? `${t.title} · ${t.end}` : kindName(m.kind);
+      const ok = row ? canCorrect(row, D.today) : 'Record not found';
+      return <div className="li" key={m.id}>
+        <span className="av" style={{ background: `var(${m.status === 'open' ? '--f-watch' : m.status === 'corrected' ? '--f-full' : '--muted'})` }}><Icon name={m.status === 'open' ? 'alert' : 'check'} /></span>
+        <div className="mid"><b>{label}</b><small>{m.d ? `${dlabel(m.d)} · ` : ''}{m.by}: {m.what}</small>
+          {m.status !== 'open' && <small>{m.status === 'corrected' ? 'Corrected' : 'No change'}{m.handled_by ? ` by ${m.handled_by}` : ''}{m.answer ? `: ${m.answer}` : ''}</small>}
+          {m.status === 'open' && mgr && ok !== true && <small>{ok}</small>}</div>
+        {m.status === 'open' && mgr && <div className="end">
+          {row && ok === true && <div><button className="act" onClick={() => ui.openForm(correctForm(D, row, label, { id: m.id, what: m.what, by: m.by }))}>Correct</button></div>}
+          <div><button className="act quiet" onClick={() => ui.openForm(noChangeForm(m.id, `${label}: ${m.what}`))}>No change</button></div></div>}
+      </div>; })}</div>
+  </Card>;
 }

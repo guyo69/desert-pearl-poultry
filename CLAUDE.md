@@ -65,7 +65,7 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 ## Business rules (from the client, 2 Nov 2026)
 
 - **Owner is view-only for the day's records.** The `owner_view_only` trigger refuses any insert, update or delete by a signed-in owner on the record tables. Setup stays open to the owner: houses, staff, prices, thresholds, the medicine list, the schedule and go-live opening balances. In the UI, `canEnter(D)` hides entry buttons.
-- **No corrections from the app.** The Correct button is gone. The app records what staff enter and never changes it.
+- ~~No corrections from the app.~~ Replaced on 26 Nov 2026: the farm manager corrects mistakes (below). A record is still never edited or deleted.
 - **Big eggs count as Normal.** The forms no longer offer Big; older records keep their Big figures, shown inside Normal.
 - **"Issue eggs" means sending eggs to another location** (a transfer the receiver confirms), one destination per entry. The older stock-out form is now "Out, no sale".
 - **Credit is a payment method on a sale** (`rpc_sale_with_credit`, `sales.credit`); credit needs the customer's name and does not reach any cash account.
@@ -163,6 +163,16 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `supabase/oneoff/20261124_fresh_start.sql`, run once in the SQL editor after migration 29 (not a migration): every day-to-day record table (including the October paper-book import and the staff entries of 23 and 24 Nov) and the notifications were copied into the private schema `archive_20261124`, then emptied. Days count from 25 Nov (`tracking_from`, `feed_eaten_from`), and `go_live` was cleared so the owner enters opening balances again (Settings).
 - Kept: staff and sign-ins, houses, flocks, outlets, accounts, prices and thresholds, medicine and supplies lists, raw materials and recipe, the schedule, `auth_events`, `client_errors`.
 - The archive is not reachable from the app or the API. To look at the old rows: `select * from archive_20261124.sales;` in the SQL editor.
+
+## Correcting a mistake in data entry (26 Nov 2026)
+
+- **Anyone reports** (`rpc_report_mistake(kind, id, what)`): the Mistake? button on a record in their lists, for records from their own place or that they entered. The farm manager gets a reminder. Field staff see their reports and the answer under My account (`MistakeReports mine`).
+- **The farm manager corrects** (`rpc_correct(kind, id, reason, new, report)`, manager only, up to 62 days back): from Alerts, Mistakes reported, or the Correct button on any record. The form is prefilled with what was entered; the manager enters the right figures, or Remove it, with a reason. Or answers No change (`rpc_mistake_close`).
+- **Nothing is edited or deleted:** the wrong record is voided (`void_reason` "Corrected: ...") and the right one inserted for the same day and place, recorded by the farm manager. A delivery's transit losses and a cash count's variance go with it. `corrections` keeps the old and new rows, the reason, who corrected and who reported.
+- **Counts stay true** (`_rebase_at`): the change in eggs moves the adjustment of the first count after the record (a record entered on its own day stands where it was entered; one entered later for an earlier day stands before that day's close). Today's counts are included. A count corrected keeps the book at it: new adjustment = old adjustment + the change in what was counted.
+- **Correctable:** sales (not once a customer has paid against a credit sale), opening and closing counts (not opening balances), cash counts, egg collections, deaths, water, feed eaten, damaged eggs, eggs given away or taken in, deliveries (sent and arrived), expenses and money moved. Others: tell Sage Design Lab.
+- **Workbook:** `rpc_month_book` already leaves voided records out, so every tab shows the corrected figures; a Corrections tab (`correctionsSheet`, from `rpc_corrections(from, to)`) lists each change, before and after, the reason and who.
+- `rpc_void` (the old Correct) is unused by the app and left as it was.
 
 ## Open items
 

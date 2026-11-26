@@ -79,6 +79,7 @@ export const SECTIONS: Section[] = [
   { title: 'Mill records', tabs: ['mill'], keywords: 'mill records milling history', who: ['owner', 'manager', 'store'] },
   { title: 'Tank level', tabs: ['water'], keywords: 'tank level water reading', who: ['owner', 'manager', 'clerk'] },
   { title: 'Drinking by house', tabs: ['water'], keywords: 'water drinking house litres', who: ['owner', 'manager', 'clerk'] },
+  { title: 'Mistakes reported', tabs: ['alerts'], keywords: 'mistake correct correction wrong error fix typo reported', who: ['owner', 'manager'] },
   { title: 'Days with gaps', tabs: ['alerts'], keywords: 'missed day gap missing earlier fill in', who: ['owner', 'manager'] },
   { title: 'Days completed by each person', tabs: ['alerts'], keywords: 'ranking rank who completed complete staff performance days complete attendance league best', who: ['owner', 'manager'] },
   { title: 'Deliveries not yet confirmed', tabs: ['alerts'], keywords: 'deliveries transit not confirmed on the way', who: ['owner', 'manager'] },

@@ -59,6 +59,7 @@ describe('golden searches', () => {
     expect(top(manager, '27 oct')).toEqual(['day:2026-10-27']);          // the fixtures' today is 29 Oct 2026
     expect(top(manager, 'feed left')).toEqual(['q:feed']);
     expect(top(manager, 'expense')).toEqual(['a:expense']);
+    expect(top(manager, 'mistake', 3)).toContain('s:Mistakes reported');          // 26 Nov 2026
     expect(top(manager, 'dawa', 3).some((k) => k.startsWith('m:') || k === 'a:med_issue' || k === 'a:med_in' || k === 's:Medicine & vaccine store')).toBe(true);
   });
   it('production clerk', () => {

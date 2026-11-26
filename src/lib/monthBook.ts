@@ -3,6 +3,7 @@
 // entered. A Summary tab adds up each outlet's month. Figures the staff
 // entered are yellow, sums the sheet works out are grey (as on the template).
 import { type Cell, type Sheet, S, col, serial, sheetNames, xlsx } from './xlsx';
+import { type Correction, changeLine, kindName } from './corrections';
 
 export interface BookRow {
   loc: string; d: string;
@@ -19,6 +20,8 @@ export interface MonthBook {
   materials?: { id: number; name: string; per_tonne: number; bag_kg: number; active: boolean; open: number; close: number }[];
   ledger?: LedgerRow[];
   feed?: FeedRow[]; houses?: string[]; feed_open?: number; feed_bag_kg?: number;
+  /** corrections made to this month's records (26 Nov 2026), from rpc_corrections */
+  corrections?: Correction[];
 }
 /** One raw material on one day it moved (kg). `tonnes` is everything milled that day. */
 export interface LedgerRow { d: string; material_id: number; tonnes: number; opening: number; purchase: number; used: number; adjust: number }
@@ -184,6 +187,7 @@ export function buildMonthBook(b: MonthBook): { bytes: Uint8Array; filename: str
     sheets.push(ledgerSheet(b, ln, `Store ledger · ${month}`, subFarm));
     sheets.push(feedSheet(b, fn, `Feed · ${month}`, subFarm));
   }
+  if (b.corrections?.length) sheets.push(correctionsSheet(b, sheetNames([...sheets.map((x) => x.name), 'Corrections']).pop()!, month));
   return { bytes: xlsx(sheets, { title: `Desert Pearl · ${month}`, creator: 'Desert Pearl Poultry Manager' }),
            filename: `Desert Pearl ${month}${isCurrent ? ` to ${b.today}` : ''}.xlsx` };
 }
@@ -358,4 +362,26 @@ export function feedSheet(b: MonthBook, name: string, title: string, sub: string
   rows.push([{ v: 'Yellow: what was entered in the app. Milled is the feed made from the store ledger\'s raw materials; given to a house is what the store issued or the farm manager recorded. Grey: worked out by the sheet. Feed per egg is the grams of feed used for each good egg collected that day.', s: S.note }]);
   return { name, rows, widths: [13, 13, 12, ...houses.map(() => 13), 13, 12, 15, 12, 12, 12], freeze: `B${FIRST}`, heights: { 1: 24, 2: 30, 5: 58, [T + 2]: 32 },
     merges: [`A1:${col(n - 1)}1`, `A2:${col(n - 1)}2`, `A3:C3`, `A${T + 2}:${col(n - 1)}${T + 2}`] };
+}
+
+/**
+ * Corrections (26 Nov 2026): every record of the month the farm manager
+ * corrected, with what it said before and after, why, and who. The other tabs
+ * already show the corrected figures; this tab is the trail.
+ */
+export function correctionsSheet(b: MonthBook, name: string, month: string): Sheet {
+  const loc = (id: string | null) => (id ? b.locations.find((l) => l.id === id)?.name ?? (id === 'FARM' ? 'Central Farm' : id) : '');
+  const heads: [string, number][] = [['Day', 12], ['Where', 18], ['Record', 16], ['Change', 40], ['Reason', 36], ['Entered by', 18], ['Reported by', 18], ['Corrected by', 18], ['Corrected on', 14]];
+  const rows: (Cell | null)[][] = [
+    [{ v: `Corrections · ${month}`, s: S.title }, ...Array(heads.length - 1).fill({ s: S.title })],
+    [{ v: 'Records entered wrong and corrected by the farm manager. The wrong record stays in the app\'s history; the other tabs show the corrected figures.', s: S.note }],
+    [],
+    heads.map(([h]) => ({ v: h, s: S.head })),
+  ];
+  for (const c of b.corrections ?? []) {
+    const on = new Date(new Date(c.at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+    rows.push([{ v: serial(c.d), s: S.date }, { v: loc(c.location_id), s: S.text }, { v: kindName(c.kind), s: S.text }, { v: changeLine(c), s: S.text },
+      { v: c.reason, s: S.text }, { v: c.entered_by ?? '', s: S.text }, { v: c.reported_by ?? '', s: S.text }, { v: c.by, s: S.text }, { v: serial(on), s: S.date }]);
+  }
+  return { name, rows, widths: heads.map((h) => h[1]), freeze: 'A5', heights: { 1: 24, 2: 30, 4: 30 }, merges: [`A1:${col(heads.length - 1)}1`, `A2:${col(heads.length - 1)}2`] };
 }
