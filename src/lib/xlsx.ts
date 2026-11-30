@@ -7,7 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 /** Cell styles. The order matches CELL_XFS below. */
 export const S = {
   plain: 0, title: 1, note: 2, head: 3, group: 4, date: 5, inTrays: 6, inMoney: 7, autoTrays: 8, autoMoney: 9, autoText: 10,
-  totTrays: 11, totMoney: 12, text: 13, totLabel: 14, int: 15, totInt: 16,
+  totTrays: 11, totMoney: 12, text: 13, totLabel: 14, int: 15, totInt: 16, sect: 17,
 } as const;
 export type Style = (typeof S)[keyof typeof S];
 export type Val = string | number | null;
@@ -21,6 +21,19 @@ export interface Sheet {
   freeze?: string;
   /** row heights in points, by 1-based row number */
   heights?: Record<number, number>;
+  /** column charts drawn from ranges of this workbook (30 Nov 2026) */
+  charts?: Chart[];
+}
+/** A column chart: clustered (side by side) or stacked, like Excel's own. Ranges are on this sheet; values are cached for previewers. */
+export interface Chart {
+  kind: 'clustered' | 'stacked';
+  title: string; catTitle: string; valTitle: string;
+  /** categories: 0-based column and rows of the labels on this sheet, with the labels */
+  cats: { col: number; rows: [number, number]; labels: string[] };
+  /** each series: its name cell (0-based row and column), its value column, and the values */
+  series: { nameAt: [number, number]; name: string; col: number; values: number[] }[];
+  /** top-left cell (0-based row and column) and size in centimetres */
+  at: [number, number]; size: [number, number];
 }
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
@@ -63,14 +76,53 @@ function sheetXml(sh: Sheet): string {
   }
   const rows = sh.rows.map((r, i) => `<row r="${i + 1}"${sh.heights?.[i + 1] ? ` ht="${sh.heights[i + 1]}" customHeight="1"` : ''}>${r.map((c, j) => cellXml(`${col(j)}${i + 1}`, c)).join('')}</row>`).join('');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` +
     `<sheetData>${rows}</sheetData>` +
     (sh.merges?.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '') +
     '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
-    '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    (sh.charts?.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+}
+
+const C_NS = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const rich = (t: string, size?: number) => `<c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr${size ? ` sz="${size}" b="1"` : ''}/></a:pPr><a:r><a:t>${esc(t)}</a:t></a:r></a:p></c:rich></c:tx>`;
+const absRef = (sheet: string, c: number, r0: number, r1: number) => `'${sheet.replace(/'/g, "''")}'!$${col(c)}$${r0 + 1}:$${col(c)}$${r1 + 1}`;
+/** One column chart as DrawingML (the parts Excel writes for Insert, Column). */
+/** Excel's own default series colours, the ones the farm's workbook shows */
+const PALETTE = ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+
+export function chartXml(sheet: string, ch: Chart): string {
+  const n = ch.cats.labels.length;
+  const cat = `<c:cat><c:strRef><c:f>${esc(absRef(sheet, ch.cats.col, ch.cats.rows[0], ch.cats.rows[1]))}</c:f><c:strCache><c:ptCount val="${n}"/>` +
+    ch.cats.labels.map((l, i) => `<c:pt idx="${i}"><c:v>${esc(l)}</c:v></c:pt>`).join('') + '</c:strCache></c:strRef></c:cat>';
+  const ser = ch.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>` +
+    `<c:tx><c:strRef><c:f>${esc(`'${sheet.replace(/'/g, "''")}'!$${col(s.nameAt[1])}$${s.nameAt[0] + 1}`)}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${esc(s.name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
+    `<c:spPr><a:solidFill><a:srgbClr val="${PALETTE[i % PALETTE.length]}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>${cat}<c:val><c:numRef><c:f>${esc(absRef(sheet, s.col, ch.cats.rows[0], ch.cats.rows[1]))}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${n}"/>` +
+    s.values.map((v, k) => `<c:pt idx="${k}"><c:v>${Number.isFinite(v) ? v : 0}</c:v></c:pt>`).join('') + '</c:numCache></c:numRef></c:val></c:ser>').join('');
+  const ax = (id: number, cross: number, kind: 'cat' | 'val', title: string) =>
+    `<c:${kind}Ax><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${kind === 'cat' ? 'b' : 'l'}"/>` +
+    (kind === 'val' ? '<c:majorGridlines/>' : '') + `<c:title>${rich(title)}<c:overlay val="0"/></c:title>` +
+    (kind === 'val' ? '<c:numFmt formatCode="#,##0" sourceLinked="0"/>' : '') +
+    `<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/>` +
+    (kind === 'cat' ? '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>' : `<c:crossBetween val="between"/></c:valAx>`);
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    `<c:chartSpace ${C_NS}><c:roundedCorners val="0"/><c:chart><c:title>${rich(ch.title, 1400)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>` +
+    `<c:barChart><c:barDir val="col"/><c:grouping val="${ch.kind}"/><c:varyColors val="0"/>${ser}<c:gapWidth val="150"/>${ch.kind === 'stacked' ? '<c:overlap val="100"/>' : ''}` +
+    '<c:axId val="10"/><c:axId val="100"/></c:barChart>' + ax(10, 100, 'cat', ch.catTitle) + ax(100, 10, 'val', ch.valTitle) +
+    '</c:plotArea><c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>';
+}
+const EMU_CM = 360000;
+function drawingXml(charts: Chart[], first: number): string {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    charts.map((ch, i) => `<xdr:oneCellAnchor><xdr:from><xdr:col>${ch.at[1]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${ch.at[0]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+      `<xdr:ext cx="${Math.round(ch.size[0] * EMU_CM)}" cy="${Math.round(ch.size[1] * EMU_CM)}"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${first + i + 1}" name="Chart ${first + i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+      '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      `<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`).join('') +
+    '</xdr:wsDr>';
 }
 
 // Colours from the client's Daily Outlet Report template:
@@ -90,7 +142,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>' +
   '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="medium"><color rgb="FF1F4E78"/></top><bottom style="medium"><color rgb="FF1F4E78"/></bottom><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="17">' +
+  '<cellXfs count="18">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +                                                                  // plain
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>' +     // title
   '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment wrapText="1" vertical="top"/></xf>' +         // note
@@ -108,10 +160,14 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"/>' +                                    // totLabel
   '<xf numFmtId="166" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>' +             // int
   '<xf numFmtId="166" fontId="3" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' +             // totInt
+  '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +                                                   // sect
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 export function xlsx(sheets: Sheet[], props: { title: string; creator: string }): Uint8Array {
   const names = sheetNames(sheets.map((s) => s.name));
+  // sheets with charts: one drawing each, charts numbered across the workbook
+  let nChart = 0;
+  const drawn = sheets.map((sh, i) => ({ sh, i, first: 0 })).filter((x) => x.sh.charts?.length).map((x) => { x.first = nChart; nChart += x.sh.charts!.length; return x; });
   const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
@@ -120,6 +176,8 @@ export function xlsx(sheets: Sheet[], props: { title: string; creator: string })
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
     sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+    drawn.map(({ i }) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
+    drawn.flatMap(({ first, sh }) => sh.charts!.map((_, k) => `<Override PartName="/xl/charts/chart${first + k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`)).join('') +
     '</Types>';
   const files: Record<string, Uint8Array> = {
     '[Content_Types].xml': strToU8(ct),
@@ -140,5 +198,14 @@ export function xlsx(sheets: Sheet[], props: { title: string; creator: string })
     'xl/styles.xml': strToU8(STYLES),
   };
   sheets.forEach((sh, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(sheetXml({ ...sh, name: names[i] })); });
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  for (const { sh, i, first } of drawn) {
+    files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="rId1" Type="${REL}/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`);
+    files[`xl/drawings/drawing${i + 1}.xml`] = strToU8(drawingXml(sh.charts!, first));
+    files[`xl/drawings/_rels/drawing${i + 1}.xml.rels`] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sh.charts!.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${REL}/chart" Target="../charts/chart${first + k + 1}.xml"/>`).join('') + '</Relationships>');
+    sh.charts!.forEach((ch, k) => { files[`xl/charts/chart${first + k + 1}.xml`] = strToU8(chartXml(names[i], ch)); });
+  }
   return zipSync(files, { level: 6 });
 }

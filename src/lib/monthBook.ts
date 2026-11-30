@@ -2,7 +2,7 @@
 // template, one row per outlet per day, filled in from what the outlets
 // entered. A Summary tab adds up each outlet's month. Figures the staff
 // entered are yellow, sums the sheet works out are grey (as on the template).
-import { type Cell, type Sheet, S, col, serial, sheetNames, xlsx } from './xlsx';
+import { type Cell, type Chart, type Sheet, S, col, serial, sheetNames, xlsx } from './xlsx';
 import { type Correction, changeLine, kindName } from './corrections';
 
 export interface BookRow {
@@ -181,6 +181,7 @@ export function buildMonthBook(b: MonthBook): { bytes: Uint8Array; filename: str
     totals.push({ name: names[i + 1], row: o.total, lines });
   });
   sheets.unshift(summarySheet(b, month, sub, totals));
+  sheets.unshift(combinedSheet(b, sheetNames(['Combined Summary', ...sheets.map((x) => x.name)])[0], month));
   if (b.materials) {
     const subFarm = isCurrent ? `Filled in from the app as the farm enters it, to today. Made ${madeAt}.` : `The whole month as entered in the app. Made ${madeAt}.`;
     const [ln, fn] = sheetNames([...names, 'Store ledger', 'Feed']).slice(-2);
@@ -384,4 +385,91 @@ export function correctionsSheet(b: MonthBook, name: string, month: string): She
       { v: c.reason, s: S.text }, { v: c.entered_by ?? '', s: S.text }, { v: c.reported_by ?? '', s: S.text }, { v: c.by, s: S.text }, { v: serial(on), s: S.date }]);
   }
   return { name, rows, widths: heads.map((h) => h[1]), freeze: 'A5', heights: { 1: 24, 2: 30, 4: 30 }, merges: [`A1:${col(heads.length - 1)}1`, `A2:${col(heads.length - 1)}2`] };
+}
+
+/**
+ * Combined Summary with the graph report (30 Nov 2026), laid out like the
+ * client's "Tuala Farm Complete Stock, Payments and Flock" workbook: daily
+ * combined stock totals, each location's month, collections by payment mode,
+ * and the same two charts (receipts and production against sales by location,
+ * clustered; collections by payment mode, stacked). Trays of 30 eggs.
+ */
+export function combinedSheet(b: MonthBook, name: string, month: string): Sheet {
+  const tray = b.tray || 30, t = (eggs: number) => r2(eggs / tray);
+  const locs = b.locations, rows = b.rows;
+  const days = [...new Set(rows.map((r) => r.d))].sort();
+  const lines = new Map(locs.map((l) => [l.id, rows.filter((r) => r.loc === l.id).map((r) => ({ r, l: dayLine(r, b.today, tray, l.kind === 'van') }))
+    .filter((x) => x.l.state === 'filled')]));
+  const first = days[0], last = days[days.length - 1];
+  const span = first && last ? `${+first.slice(8, 10)}–${+last.slice(8, 10)} ${MONTHS[+last.slice(5, 7) - 1].slice(0, 3)}` : month;
+  const out: (Cell | null)[][] = [];
+  const W = 10;
+  out.push([{ v: 'TUALA FARM: CONSOLIDATED EGG STOCK & PAYMENT SUMMARY', s: S.title }, ...Array(W - 1).fill({ s: S.title })]);
+  out.push([{ v: `Period: ${month}, as entered in the app. 1 tray = ${tray} eggs. Made from the same records as the other tabs.`, s: S.note }]);
+  out.push([]);
+  // 1. daily combined totals
+  out.push([{ v: '1. Daily Combined Stock Totals (Trays)', s: S.sect }]);
+  const h1 = ['Date', 'Total Opening (Trays)', 'Farm Produced (Trays)', 'Shop / Mobile Receipts (Trays)', 'Total Sales (Trays)', 'Transfers Out (Trays)', 'Damaged / Loss / Kit (Trays)', 'Total Closing (Trays)'];
+  out.push(h1.map((v) => ({ v, s: S.head })));
+  const d0 = out.length;
+  for (const d of days) {
+    let open = 0, prod = 0, recv = 0, sold = 0, outT = 0, loss = 0, close = 0, any = false;
+    for (const l of locs) for (const x of lines.get(l.id) ?? []) if (x.r.d === d) {
+      any = true; open += x.r.open_cnt ?? x.r.prev_close ?? x.r.book_open; prod += x.r.collected; recv += x.r.recv_xfer + x.r.taken_in;
+      sold += x.r.sold; outT += x.r.sent + x.r.issued; loss += x.r.broken;
+      close += x.r.close_cnt ?? (x.r.book_open + x.r.collected + x.r.recv_xfer + x.r.taken_in - x.r.sold - x.r.sent - x.r.issued - x.r.broken);
+    }
+    if (!any) continue;
+    out.push([{ v: serial(d), s: S.date }, ...[open, prod, recv, sold, outT, loss, close].map((v) => ({ v: t(v), s: S.autoTrays }))]);
+  }
+  const d1 = out.length - 1;
+  out.push([{ v: 'Total', s: S.totLabel }, { s: S.totLabel }, ...[2, 3, 4, 5, 6].map((c) => ({ f: d1 >= d0 ? `SUM(${col(c)}${d0 + 1}:${col(c)}${d1 + 1})` : undefined,
+    v: out.slice(d0, d1 + 1).reduce((a, r) => a + (Number((r[c] as Cell).v) || 0), 0), s: S.totTrays })), { s: S.totLabel }]);
+  out.push([]);
+  // 2. each location's month
+  out.push([{ v: `2. Cumulative Stock Summary by Location & Mobile (${span})`, s: S.sect }]);
+  const h2 = ['Location / Channel', 'Starting Ops (Trays)', 'Total Produced / Received (Trays)', 'Total Sales (Trays)', 'Total Transfers Out (Trays)', 'Damaged / Loss / Kit (Trays)', 'Latest Closing Stock (Trays)'];
+  out.push(h2.map((v) => ({ v, s: S.head })));
+  const l0 = out.length, sum2 = locs.map((l) => {
+    const xs = lines.get(l.id) ?? [], add = (g: (r: BookRow) => number) => xs.reduce((a, x) => a + g(x.r), 0);
+    const lastClose = [...xs].reverse().find((x) => x.r.close_cnt != null)?.r.close_cnt ?? null;
+    return { name: l.name, start: xs[0] ? (xs[0].r.open_cnt ?? xs[0].r.prev_close ?? xs[0].r.book_open) : 0, recv: add((r) => r.collected + r.recv_xfer + r.taken_in),
+      sold: add((r) => r.sold), out: add((r) => r.sent + r.issued), loss: add((r) => r.broken), close: lastClose };
+  });
+  for (const x of sum2) out.push([{ v: x.name, s: S.text }, ...[x.start, x.recv, x.sold, x.out, x.loss].map((v) => ({ v: t(v), s: S.autoTrays })),
+    x.close == null ? { v: 'No closing count', s: S.text } : { v: t(x.close), s: S.autoTrays }]);
+  const l1 = out.length - 1;
+  out.push([{ v: 'Total', s: S.totLabel }, { s: S.totLabel }, ...[2, 3, 4, 5].map((c) => ({ f: `SUM(${col(c)}${l0 + 1}:${col(c)}${l1 + 1})`,
+    v: out.slice(l0, l1 + 1).reduce((a, r) => a + (Number((r[c] as Cell).v) || 0), 0), s: S.totTrays })), { s: S.totLabel }]);
+  out.push([]);
+  // 3. collections by payment mode
+  out.push([{ v: `3. Consolidated Collections by Channel & Payment Mode (${span})`, s: S.sect }]);
+  const h3 = ['Payment Channel', 'Cash (KSh)', 'M-Pesa (KSh)', 'Paybill (KSh)', 'Credit (KSh)', 'Total Collections (KSh)', 'Share of Collections (%)'];
+  out.push(h3.map((v) => ({ v, s: S.head })));
+  const m0 = out.length, money = locs.map((l) => {
+    const xs = lines.get(l.id) ?? [], add = (g: (r: BookRow) => number) => xs.reduce((a, x) => a + g(x.r), 0);
+    return { name: l.name, cash: add((r) => r.cash), till: add((r) => r.till), pay: add((r) => r.paybill), cred: add((r) => r.credit) };
+  });
+  const grand = money.reduce((a, x) => a + x.cash + x.till + x.pay + x.cred, 0);
+  money.forEach((x, i) => {
+    const row = m0 + i + 1, tot = x.cash + x.till + x.pay + x.cred;
+    out.push([{ v: x.name, s: S.text }, ...[x.cash, x.till, x.pay, x.cred].map((v) => ({ v, s: S.autoMoney })),
+      { f: `SUM(B${row}:E${row})`, v: tot, s: S.autoMoney }, { f: `IF($F$${m0 + money.length + 1}=0,0,F${row}/$F$${m0 + money.length + 1})`, v: grand ? r2(tot / grand) : 0, s: S.autoTrays }]);
+  });
+  const m1 = out.length - 1;
+  out.push([{ v: 'Total', s: S.totLabel }, ...[1, 2, 3, 4, 5].map((c) => ({ f: `SUM(${col(c)}${m0 + 1}:${col(c)}${m1 + 1})`,
+    v: out.slice(m0, m1 + 1).reduce((a, r) => a + (Number((r[c] as Cell).v) || 0), 0), s: S.totMoney })), { v: grand ? 1 : 0, s: S.totTrays }]);
+  out.push([]);
+  const at = out.length + 1;   // a spare row so no viewer draws the chart over the totals
+  const charts: Chart[] = [
+    { kind: 'clustered', title: `Cumulative Sales vs. Receipts/Production by Location & Mobile (${span})`, catTitle: 'Location / Channel', valTitle: 'Trays',
+      cats: { col: 0, rows: [l0, l1], labels: sum2.map((x) => x.name) },
+      series: [{ nameAt: [l0 - 1, 2], name: h2[2], col: 2, values: sum2.map((x) => t(x.recv)) }, { nameAt: [l0 - 1, 3], name: h2[3], col: 3, values: sum2.map((x) => t(x.sold)) }],
+      at: [at, 0], size: [19, 10] },
+    { kind: 'stacked', title: `Collections by Channel & Payment Mode (${span})`, catTitle: 'Outlet / Channel', valTitle: 'KSh',
+      cats: { col: 0, rows: [m0, m1], labels: money.map((x) => x.name) },
+      series: (['cash', 'till', 'pay', 'cred'] as const).map((k, i) => ({ nameAt: [m0 - 1, i + 1] as [number, number], name: h3[i + 1], col: i + 1, values: money.map((x) => x[k]) })),
+      at: [at + 22, 0], size: [18, 10] },
+  ];
+  return { name, rows: out, widths: [30, 14, 16, 16, 14, 16, 16, 16], freeze: 'A4', heights: { 1: 24, 2: 30, [d0]: 32, [l0]: 32, [m0]: 32 }, merges: [`A1:${col(W - 1)}1`, `A2:${col(W - 1)}2`], charts };
 }

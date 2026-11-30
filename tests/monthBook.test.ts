@@ -53,12 +53,12 @@ describe('monthly outlet workbook', () => {
     expect(wb).toContain('name="Summary"');
     expect(wb).toContain('name="Tuala Egg Shop"');
     expect(wb).toContain('name="Rayan Fedha"');
-    const tuala = strFromU8(files['xl/worksheets/sheet2.xml']);
+    const tuala = strFromU8(files['xl/worksheets/sheet3.xml']);
     expect(tuala).toContain(`<f>IF(OR(${K.open}6=&quot;&quot;,${K.sold}6=&quot;&quot;),`);
     expect(tuala).toContain('BALANCED');                 // 2 Oct balances
     expect(tuala).toContain('CHECK: recount');           // 1 Oct does not
     expect(tuala).toContain('Waiting for the day close');
-    const sum = strFromU8(files['xl/worksheets/sheet1.xml']);
+    const sum = strFromU8(files['xl/worksheets/sheet2.xml']);
     expect(sum).toContain("&apos;Tuala Egg Shop&apos;!".replace(/&apos;/g, "'"));
     expect(sum).not.toMatch(/—/);
   });
@@ -69,6 +69,27 @@ if (process.env.DPV_WRITE_SAMPLE) {
   const fs = await import('node:fs');
   fs.writeFileSync(process.env.DPV_WRITE_SAMPLE, buildMonthBook(book).bytes);
 }
+
+describe('the graph report (Combined Summary)', () => {
+  it('comes first, with the client\'s two charts drawn from its own tables', () => {
+    const files = unzipSync(buildMonthBook(book).bytes);
+    expect(strFromU8(files['xl/workbook.xml'])).toMatch(/<sheet name="Combined Summary" sheetId="1"/);
+    const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+    expect(sheet).toContain('<drawing r:id="rId1"/>');
+    expect(sheet).toContain('Cumulative Stock Summary by Location');
+    expect(sheet).not.toMatch(/—/);
+    const c1 = strFromU8(files['xl/charts/chart1.xml']), c2 = strFromU8(files['xl/charts/chart2.xml']);
+    expect(c1).toContain('<c:grouping val="clustered"/>');
+    expect(c1).toContain('Cumulative Sales vs. Receipts/Production by Location &amp; Mobile');
+    expect(c1).toContain('<c:v>Tuala Egg Shop</c:v>');
+    expect(c2).toContain('<c:grouping val="stacked"/>');
+    expect(c2).toContain('Collections by Channel &amp; Payment Mode');
+    expect((c2.match(/<c:ser>/g) ?? []).length).toBe(4);                       // cash, M-Pesa, Paybill, credit
+    expect(c2).toContain('<c:v>203250</c:v>');                                    // Tuala cash over the month
+    expect(strFromU8(files['[Content_Types].xml'])).toContain('/xl/charts/chart2.xml');
+    expect(strFromU8(files['xl/drawings/_rels/drawing1.xml.rels'])).toContain('../charts/chart2.xml');
+  });
+});
 
 describe('the van in the monthly workbook', () => {
   it('has no counts and says what was left on board', () => {
