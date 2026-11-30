@@ -415,7 +415,9 @@ export function combinedSheet(b: MonthBook, name: string, month: string): Sheet 
   for (const d of days) {
     let open = 0, prod = 0, recv = 0, sold = 0, outT = 0, loss = 0, close = 0, any = false;
     for (const l of locs) for (const x of lines.get(l.id) ?? []) if (x.r.d === d) {
-      any = true; open += x.r.open_cnt ?? x.r.prev_close ?? x.r.book_open; prod += x.r.collected; recv += x.r.recv_xfer + x.r.taken_in;
+      // at the farm, eggs taken in without a house sheet are production, not receipts
+      const farm = l.kind === 'farm' || l.id === 'FARM';
+      any = true; open += x.r.open_cnt ?? x.r.prev_close ?? x.r.book_open; prod += x.r.collected + (farm ? x.r.taken_in : 0); recv += x.r.recv_xfer + (farm ? 0 : x.r.taken_in);
       sold += x.r.sold; outT += x.r.sent + x.r.issued; loss += x.r.broken;
       close += x.r.close_cnt ?? (x.r.book_open + x.r.collected + x.r.recv_xfer + x.r.taken_in - x.r.sold - x.r.sent - x.r.issued - x.r.broken);
     }
