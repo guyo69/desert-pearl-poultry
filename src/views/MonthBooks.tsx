@@ -24,9 +24,12 @@ export function monthsFrom(first: string, today: string): string[] {
 /** Builds the month's workbook on the phone and saves it. Returns the month's name. */
 export async function downloadMonth(D: Dashboard, m: string): Promise<string> {
   const end = new Date(`${m}T00:00:00Z`); end.setUTCMonth(end.getUTCMonth() + 1); end.setUTCDate(0);
-  const [book, mod, fixes] = await Promise.all([rpc<MonthBook>('rpc_month_book', { p_month: m }), import('../lib/monthBook'),
-    rpc<MonthBook['corrections']>('rpc_corrections', { p_from: m, p_to: end.toISOString().slice(0, 10) }).catch(() => [])]);
+  const [book, mod, fixes, farm] = await Promise.all([rpc<MonthBook>('rpc_month_book', { p_month: m }), import('../lib/monthBook'),
+    rpc<MonthBook['corrections']>('rpc_corrections', { p_from: m, p_to: end.toISOString().slice(0, 10) }).catch(() => []),
+    // the farm's own six tabs (1 Dec 2026); a server without them still gives the outlet workbook
+    rpc<MonthBook['farm']>('rpc_farm_report', { p_month: m }).catch(() => undefined)]);
   book.corrections = fixes ?? [];
+  book.farm = farm;
   // the van has no counts; its tab says what was left on board instead
   book.locations = book.locations.map((l) => ({ ...l, kind: D.locations.find((x) => x.id === l.id)?.kind }));
   const { bytes, filename } = mod.buildMonthBook(book);
@@ -51,7 +54,7 @@ export function MonthBooks({ D }: { D: Dashboard }) {
   const thisMonth = D.today.slice(0, 8) + '01';
   const yest = new Date(`${D.today}T00:00:00Z`); yest.setUTCDate(yest.getUTCDate() - 1);
   return <Card title="Monthly workbooks">
-    <p className="muted" style={{ margin: '0 0 10px', fontSize: 13.5 }}>The Daily Outlet Report for every outlet, one row a day, filled in from what the outlets entered. Stock, sales by payment mode, credit and the balance checks. A Store ledger tab follows the inventory clerk's ledger for the raw materials, and a Feed tab shows feed milled, bought and given to each house. The current month fills in as the outlets close each day.</p>
+    <p className="muted" style={{ margin: '0 0 10px', fontSize: 13.5 }}>Opens with the farm's own report: Combined Summary, Location Breakdown, Outlet Sales and Revenue, Cracked Pricing, Transfers and House Flock, with its charts. Then the Daily Outlet Report for every outlet, one row a day, filled in from what the outlets entered. Stock, sales by payment mode, credit and the balance checks. A Store ledger tab follows the inventory clerk's ledger for the raw materials, and a Feed tab shows feed milled, bought and given to each house. The current month fills in as the outlets close each day.</p>
     {first === null ? <SkelList n={2} /> : <div className="list">{monthsFrom(first, D.today).map((m) => (
       <div className="li" key={m}>
         <span className="av" style={{ background: 'var(--l-farm)' }}><Icon name="list" /></span>
