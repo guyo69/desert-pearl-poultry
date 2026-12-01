@@ -5,7 +5,7 @@ import { dlabel, eggs, kes, n0, timeOf } from '../lib/format';
 import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
 import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '../forms/forms';
-import { type MistakeReport, asRow, canCorrect, kindName } from '../lib/corrections';
+import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kindName } from '../lib/corrections';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, SkelList, sevVar } from '../ui/widgets';
@@ -29,7 +29,7 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'collect': return { title: `${house(x.house_id)} collection`, sub: `${mix(q(x))}${+x.dmg ? ` · ${x.dmg} damaged` : ''}`, end: eggs(t4(q(x)) + (+x.dmg || 0)) };
     case 'mort': return { title: `Deaths · ${house(x.house_id)}`, sub: x.cause, end: `${x.birds} bird${x.birds > 1 ? 's' : ''}` };
     case 'feed': return x.kind === 'in' ? { title: `Feed received${x.bags ? ` · ${x.bags} bags` : ''}`, sub: x.cost ? kes(x.cost) : '', end: `+${n0(x.kg)} kg` }
-      : x.kind === 'use' ? { title: x.need_confirm ? `Feed issued to ${x.house}` : `Feed used · ${x.note ?? ''}`, sub: x.need_confirm ? `From the store · ${x.note ?? ''}` : x.house ?? '', end: `−${n0(x.kg)} kg` }
+      : x.kind === 'use' ? { title: x.need_confirm ? `Feed issued to ${x.house_id ? x.house : 'the production clerk'}` : `Feed used · ${x.note ?? ''}`, sub: x.need_confirm ? `From the store · ${x.note ?? ''}` : x.house ?? '', end: `−${n0(x.kg)} kg` }
       : { title: 'Feed store adjusted', sub: x.note ?? '', end: `${x.kg > 0 ? '+' : ''}${n0(x.kg)} kg` };
     case 'water': return x.kind === 'tank' ? { title: 'Tank level reading', sub: x.note ?? '', end: `${n0(x.litres)} L` }
       : { title: `Water drunk · ${house(x.house_id)}`, sub: x.note ?? '', end: `${n0(x.litres)} L` };
@@ -40,7 +40,14 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'issue': return { title: `${x.kind === 'out' ? 'Given away to' : 'Taken in from'} ${x.party ?? 'outside'}`, sub: `${locShort(D, x.location_id)} · ${mix(q(x))}${x.note ? ` · ${x.note}` : ''}`, end: `${x.kind === 'out' ? '−' : '+'}${eggs(t4(q(x)))}` };
     case 'sale': return { title: `${x.imported ? 'Sales (paper book)' : 'Sale'} · ${eggs(t4(q(x)))}`, sub: `${locShort(D, x.location_id)} · ${[['cash', 'Cash'], ['till', 'Till'], ['paybill', 'Paybill'], ['credit', 'Credit']].filter(([k]) => +x[k]).map(([k, l]) => `${l} ${n0(+x[k])}`).join(' + ')}${x.customer ? ` · ${x.customer}` : ''}${x.list_value != null && +x.list_value !== +x.value ? ` · list ${n0(+x.list_value)}` : ''}`, end: kes(+x.value) };
     case 'brk': return { title: x.reason, sub: `${locShort(D, x.location_id)} · ${ITEM_NAME[x.item as 'N'] ?? x.item}`, end: `−${x.qty} pc` };
-    case 'count': { const adj = t4(q(x, 'adj_')); return { title: `${x.kind === 'open' ? 'Opening count' : x.kind === 'close' ? 'Closing count' : 'Opening balance'} · ${locShort(D, x.location_id)}`, sub: adj ? `Variance ${eggs(adj)}` : 'Matched book stock', end: eggs(t4(q(x, 'cnt_'))) }; }
+    case 'count': {
+      const adj = t4(q(x, 'adj_')), base = t4(q(x, 'base_'));
+      // starting stock (2 Dec 2026): stock from before the app, set by the farm manager; not a variance
+      const start = base ? `Starting stock set by the farm manager ${base > 0 ? '+' : '−'}${eggs(Math.abs(base))}${x.base_note ? `: ${x.base_note}` : ''}` : '';
+      return { title: `${x.kind === 'open' ? 'Opening count' : x.kind === 'close' ? 'Closing count' : 'Opening balance'} · ${locShort(D, x.location_id)}`,
+        sub: [x.kind === 'opening_balance' ? (adj ? `The book changed by ${adj > 0 ? '+' : '−'}${eggs(Math.abs(adj))}` : 'Matched book stock')
+          : adj ? `Variance ${eggs(adj)}` : base ? 'No variance' : 'Matched book stock', start].filter(Boolean).join(' · '), end: eggs(t4(q(x, 'cnt_'))) };
+    }
     case 'money': return x.kind === 'expense' ? { title: `Expense · ${x.category ?? ''}`, sub: `${accName(D, x.from_acc)}${x.note ? ` · ${x.note}` : ''}`, end: `−${kes(+x.amount)}` }
       : x.kind === 'move' ? { title: x.note ?? 'Money moved', sub: `${accName(D, x.from_acc)} → ${accName(D, x.to_acc)}${+x.fee ? ` · charges ${n0(+x.fee)}` : ''}${x.ref ? ` · ${x.ref}` : ''}`, end: kes(+x.amount) }
       : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count variance', sub: accName(D, x.to_acc), end: kes(+x.amount) };
@@ -48,7 +55,7 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'credit': return { title: `Credit paid · ${x.customer}`, sub: `${locShort(D, x.location_id)} · ${PAID_BY[x.method] ?? x.method}${x.note ? ` · ${x.note}` : ''}`, end: kes(+x.amount) };
     case 'supply': return x.kind === 'in' ? { title: `${x.item} received`, sub: x.note ?? 'Into the store', end: `+${n0(+x.qty)} ${x.unit}` }
       : { title: `${x.item} issued`, sub: `${x.purpose ?? ''}${x.note ? ` · ${x.note}` : ''}`, end: `−${n0(+x.qty)} ${x.unit}` };
-    case 'confirm': return { title: `${x.house ?? 'House'} received ${x.what === 'feed' ? 'feed' : x.what ?? ''}`,
+    case 'confirm': return { title: `${x.house ?? 'House'} received ${x.what === 'feed' ? 'feed' : x.what ?? ''}`.replace(/^Production clerk received/, 'The production clerk received'),
       sub: +x.received < +x.issued ? `${n0(+x.issued - +x.received)} ${x.unit ?? ''} short of what the store issued${x.note ? ` · ${x.note}` : ''}` : 'All of it arrived',
       end: `${n0(+x.received)} of ${n0(+x.issued)} ${x.unit ?? ''}` };
     case 'flock': return { title: `New flock in ${x.house}${x.breed ? ` · ${x.breed}` : ''}`,
@@ -164,5 +171,31 @@ export function MistakeReports({ D, version, mine }: { D: Dashboard; version: nu
           {row && ok === true && <div><button className="act" onClick={() => ui.openForm(correctForm(D, row, label, { id: m.id, what: m.what, by: m.by }))}>Correct</button></div>}
           <div><button className="act quiet" onClick={() => ui.openForm(noChangeForm(m.id, `${label}: ${m.what}`))}>No change</button></div></div>}
       </div>; })}</div>
+  </Card>;
+}
+
+/**
+ * Changes made by the farm manager (2 Dec 2026). The farm manager can correct
+ * or remove any record; every change is listed here for the owner and the farm
+ * manager: when, what it was before and after, the reason, and who entered the
+ * record in the first place. The wrong record stays in the history.
+ */
+export function ManagerChanges({ D, version }: { D: Dashboard; version: number }) {
+  const [list, setList] = useState<Correction[] | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => { rpc<Correction[]>('rpc_manager_changes', { p_days: 30 }).then(setList).catch(() => setList([])); }, [version]);
+  if (!list) return null;
+  const shown = all ? list : list.slice(0, 8);
+  return <Card tip="changes" title="Changes made by the farm manager" aside={<span className="muted">last 30 days</span>}>
+    {!list.length ? <Empty icon="check">No records corrected in the last 30 days.</Empty> : <>
+      <div className="list">{shown.map((c) => {
+        const start = c.kind === 'count' && c.new && (+c.new.base_n || +c.new.base_b || +c.new.base_c || +c.new.base_j) && !(+c.old.base_n || +c.old.base_b || +c.old.base_c || +c.old.base_j);
+        return <div className="li" key={c.id}>
+          <span className="av" style={{ background: `var(${c.removed ? '--f-none' : start ? '--l-farm' : '--f-watch'})` }}><Icon name={c.removed ? 'x' : 'check'} /></span>
+          <div className="mid"><b>{kindName(c.kind)}{c.location_id ? ` · ${locShort(D, c.location_id)}` : ''} · {dlabel(c.d)}</b>
+            <small>{start ? 'Set as starting stock: ' : c.removed ? 'Removed: ' : ''}{changeLine(c)}</small>
+            <small>{c.reason}{c.entered_by ? ` · entered by ${c.entered_by}` : ''}{c.reported_by ? ` · reported by ${c.reported_by}` : ''}</small></div>
+          <div className="end"><small>{c.by}<br />{dlabel(c.at.slice(0, 10))} {timeOf(c.at)}</small></div></div>; })}</div>
+      {list.length > 8 && <div><button className="act" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button></div>}</>}
   </Card>;
 }

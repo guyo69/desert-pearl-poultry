@@ -18,7 +18,7 @@ do $$ declare f0 numeric; r jsonb; m bigint; s bigint; d jsonb; begin
   r := rpc_store('feed_issue', '{"house": "A", "kg": 50, "note": "Morning feed"}');
   assert (select coalesce(sum(kg), 0) from v_feed_lines) = f0 + 10 * (select bag_kg from settings) - 50, 'issue takes it out of the store';
   d := dashboard();
-  assert exists (select 1 from jsonb_array_elements(d->'store_pending') x where x->>'kind' = 'feed' and (x->>'qty')::numeric = 50 and x->>'house_id' = 'A'), 'waits for the production clerk';
+  assert exists (select 1 from jsonb_array_elements(d->'store_pending') x where x->>'kind' = 'feed' and (x->>'qty')::numeric = 50 and x->>'house_id' is null and x->>'house' = 'Production clerk'), 'issued to the production clerk, who confirms it (2 Dec 2026: no house)';
   r := rpc_store('med_new', '{"name": "Newcastle vaccine", "category": "Vaccine", "unit": "doses", "qty": 1000, "reorder": 200}');
   m := (r->>'id')::bigint;
   r := rpc_store('med_issue', jsonb_build_object('medicine', m, 'house', 'B', 'qty', 300));
@@ -32,7 +32,7 @@ do $$ declare f0 numeric; r jsonb; m bigint; s bigint; d jsonb; begin
 end $$;
 select t_err($$select rpc_store('supply_out', jsonb_build_object('supply', (select id from supplies where name = 'Egg trays'), 'qty', 9999, 'purpose', 'x'))$$, 'only');
 select t_err($$select rpc_store('supply_out', jsonb_build_object('supply', (select id from supplies where name = 'Egg trays'), 'qty', 1))$$, 'issued for');
-select t_err($$select rpc_store('feed_issue', '{"kg": 5}')$$, 'choose the house');
+select t_err($$select rpc_store('feed_issue', '{"kg": 0}')$$, 'enter the feed issued');
 select t_err($$select rpc_store('feed_in', '{"bags": 1}', biz_today() - 3)$$, 'earlier day');        -- only the owner or farm manager back-dates
 select t_err($$select rpc_collect_eggs('A', 30, 0, 0, 0, 0)$$, 'not available');                     -- the store does not record production
 select t_err($$select rpc_confirm_issue('feed', (select max(id) from feed_moves), 50)$$, 'not available');

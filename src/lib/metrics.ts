@@ -50,6 +50,8 @@ export function feedHouse(D: Dashboard, day: string, house?: string) {
 }
 /** Feed left in a house: issued to it since feed eaten began, less what was eaten. Null when not known yet. */
 export const feedLeft = (D: Dashboard, house: string): number | null => { const r = (D.feed_left ?? []).find((x) => x.house_id === house); return r ? +r.kg : null; };
+/** Feed with the production clerk (2 Dec 2026): what reached them from the store since feed eaten began, less what the houses ate. Null when not known. */
+export const feedWithClerk = (D: Dashboard): number | null => (D.feed_pool ? +D.feed_pool.received - +D.feed_pool.eaten : null);
 /** ISO weekday of a YYYY-MM-DD date: 1 = Monday … 7 = Sunday. */
 export const isoDow = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
 /** A sales point's regular closing day (Sunday unless changed in the database). */

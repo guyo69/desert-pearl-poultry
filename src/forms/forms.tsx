@@ -2,9 +2,10 @@
 // function behind it re-checks everything, so these checks are for speed only.
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedLeft, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
+import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import type { Field, FormSpec, V } from '../ui/ui';
+import { REMOVE_ONLY } from '../lib/corrections';
 
 const houseOpts = (D: Dashboard): [string, string][] => D.houses.map((h) => [h.id, h.name]);
 const houseNameOpts = (D: Dashboard): [string, string][] => [['Both', 'All houses'], ...D.houses.map((h): [string, string] => [h.name, h.name])];
@@ -220,10 +221,12 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
     ],
     calc: (v) => <>{houses.map((h) => {
       const kg = kgOf(v, h.id); if (!kg) return null;
-      const hens = hensNow(D, h.id), g = hens ? (kg * 1000) / hens : 0, left = feedLeft(D, h.id);
+      const hens = hensNow(D, h.id), g = hens ? (kg * 1000) / hens : 0;
       const odd = hens > 0 && (g < 60 || g > 180);
-      return <div key={h.id}><span>{h.name}</span><b style={odd ? { color: 'var(--f-low)' } : undefined}>{n0(kg)} kg{hens ? ` · ${n0(g)} g a bird${odd ? ', check the figure' : ''}` : ''}{left !== null && dayOf(D, v) === D.today ? ` · ${n0(Math.max(0, left - kg))} kg left in the house` : ''}</b></div>;
-    })}<Row l="Usual for laying hens" r="about 110 to 125 g a bird a day" /></>,
+      return <div key={h.id}><span>{h.name}</span><b style={odd ? { color: 'var(--f-low)' } : undefined}>{n0(kg)} kg{hens ? ` · ${n0(g)} g a bird${odd ? ', check the figure' : ''}` : ''}</b></div>;
+    })}{(() => { const left = feedWithClerk(D), all = houses.reduce((a, h) => a + kgOf(v, h.id), 0);
+      return left !== null && dayOf(D, v) === D.today && all > 0 ? <Row l="Feed left with the production clerk" r={`${n0(Math.max(0, left - all))} kg`} /> : null; })()}
+    <Row l="Usual for laying hens" r="about 110 to 125 g a bird a day" /></>,
     onSubmit: async (v) => {
       const rows = houses.map((h) => ({ house: h.id, kg: Math.round(kgOf(v, h.id) * 10) / 10 })).filter((r) => r.kg > 0);
       if (!rows.length) throw new Error('Enter the feed eaten for at least one house.');
@@ -353,27 +356,25 @@ export function storeFeedInForm(D: Dashboard): FormSpec {
   };
 }
 
-/** Feed issued to a house. The production clerk confirms what the house received. */
+/** Feed issued to the production clerk, who feeds the houses (2 Dec 2026). The production clerk confirms what arrived. */
 export function storeFeedIssueForm(D: Dashboard): FormSpec {
   const f = feedInfo(D), kgBag = D.settings.bag_kg;
   const kgOf = (v: V) => (v.bags || 0) * kgBag + (v.kg || 0);
   return {
     again: true,
-    title: 'Issue feed to a house',
+    title: 'Issue feed to the production clerk',
     fields: [
-      { type: 'select', id: 'house', label: 'House', options: houseIdOpts(D) },
       { type: 'pair', fields: [{ type: 'num', id: 'bags', label: 'Bags', suffix: 'bags', step: 0.5 }, { type: 'num', id: 'kg', label: 'Plus loose', suffix: 'kg' }] },
       { type: 'select', id: 'note', label: 'Feeding', options: [['Morning feed', 'Morning'], ['Afternoon feed', 'Afternoon'], ['Extra feed', 'Extra']] },
     ],
     calc: (v) => { const left = f.stock - kgOf(v), b = band(left / f.target); return <>
       <Row l="This issue" r={`${n0(kgOf(v))} kg`} />
       <div><span>Left in the store</span><b style={{ color: `var(${b.color})` }}>{n0(left / kgBag)} bags · {pct(left / f.target, 0)} of the buffer</b></div>
-      <Row l="Next" r="The production clerk confirms what the house received" /></>; },
+      <Row l="Next" r="The production clerk confirms what arrived" /></>; },
     onSubmit: async (v) => {
-      if (!v.house) throw new Error('Choose the house.');
       if (kgOf(v) <= 0) throw new Error('Enter the feed issued.');
-      await store('feed_issue', { house: v.house, kg: kgOf(v), note: v.note });
-      return `${n0(kgOf(v))} kg issued to ${D.houses.find((h) => h.id === v.house)?.name}. The production clerk confirms it.`;
+      await store('feed_issue', { kg: kgOf(v), note: v.note });
+      return `${n0(kgOf(v))} kg issued to the production clerk, who confirms it.`;
     },
   };
 }
@@ -634,15 +635,15 @@ export function recipeForm(D: Dashboard): FormSpec {
 /** The production clerk confirms what a house received from the store. */
 export function confirmIssueForm(_D: Dashboard, x: StorePending): FormSpec {
   return {
-    title: `Confirm ${x.kind === 'feed' ? 'feed' : x.what} for ${x.house}`,
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>The store issued {n0(x.qty)} {x.unit}{x.by_name ? ` (${x.by_name})` : ''} on {dlabel(x.d)}. Enter what actually reached {x.house}.</p>,
+    title: x.house_id ? `Confirm ${x.kind === 'feed' ? 'feed' : x.what} for ${x.house}` : `Confirm ${x.kind === 'feed' ? 'feed' : x.what} from the store`,
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>The store issued {n0(x.qty)} {x.unit}{x.by_name ? ` (${x.by_name})` : ''} on {dlabel(x.d)}. Enter what actually reached {x.house_id ? x.house : 'you'}.</p>,
     fields: [
-      { type: 'num', id: 'got', label: 'Received at the house', suffix: x.unit, def: x.qty },
+      { type: 'num', id: 'got', label: x.house_id ? 'Received at the house' : 'Received', suffix: x.unit, def: x.qty },
       { type: 'text', id: 'note', label: 'Note (needed if less arrived)', placeholder: 'e.g. one bag torn' },
     ],
     calc: (v) => (v.got < x.qty ? <Bad l="Short" r={`${n0(x.qty - v.got)} ${x.unit}. The farm manager and the store are told.`} /> : <Ok>All of it arrived</Ok>),
     onSubmit: async (v) => {
-      if (!(v.got >= 0)) throw new Error('Enter what the house received.');
+      if (!(v.got >= 0)) throw new Error('Enter what arrived.');
       if (v.got > x.qty) throw new Error(`The store issued ${n0(x.qty)} ${x.unit}. Enter that or less.`);
       if (v.got < x.qty && !String(v.note ?? '').trim()) throw new Error('Say what happened to the rest.');
       await rpc('rpc_confirm_issue', { p_kind: x.kind, p_id: x.id, p_received: v.got, p_note: String(v.note ?? '').trim() || null });
@@ -1050,7 +1051,11 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
         { type: 'text', id: 'customer', label: 'Customer (needed for credit)', def: x.customer ?? '' }];
       build = (v) => ({ n: v.n, c: v.c, j: v.j, cash: v.cash, till: v.till, paybill: v.paybill, credit: v.credit, customer: v.customer });
       break;
-    case 'count': fields = eggsAt('', 'Counted', q('cnt_')); build = (v) => ({ n: v.n, c: v.c, j: v.j }); break;
+    case 'count': fields = [...eggsAt('', 'Counted', q('cnt_')),
+      // starting stock (2 Dec 2026): records from before the app were never entered, so the book was wrong, not the count
+      { type: 'select', id: 'diff', label: 'The difference from the book is', options: [['variance', 'A real difference: keep it as a variance'],
+        ['starting', 'Stock from before the app, not a loss: set this count as the starting stock']] }];
+      build = (v) => ({ n: v.n, c: v.c, j: v.j, ...(v.diff === 'starting' ? { starting: true } : {}) }); break;
     case 'issue': fields = [...eggsAt('', x.kind === 'out' ? 'Given away' : 'Taken in', q()), { type: 'text', id: 'party', label: 'To or from', def: x.party ?? '' }];
       build = (v) => ({ n: v.n, c: v.c, j: v.j, party: v.party }); break;
     case 'collect': fields = [...eggsAt('', 'Collected', q()), { type: 'num', id: 'dmg', label: 'Damaged', suffix: 'pc', def: +x.dmg || 0 }];
@@ -1067,15 +1072,29 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
     case 'money': fields = [{ type: 'num', id: 'amount', label: x.kind === 'expense' ? 'Amount paid' : 'Amount moved', suffix: 'KES', def: +x.amount },
       ...(x.kind === 'move' ? [{ type: 'num', id: 'fee', label: 'Charges', suffix: 'KES', def: +x.fee || 0 } as Field] : [])];
       build = (v) => ({ amount: v.amount, ...(x.kind === 'move' ? { fee: v.fee } : {}) }); break;
+    // the farm store (2 Dec 2026)
+    case 'feed': fields = [{ type: 'num', id: 'kg', label: x.kind === 'in' ? 'Feed received' : x.kind === 'use' ? 'Feed issued' : 'Adjustment (below zero takes feed off the book)', suffix: 'kg', def: +x.kg }];
+      build = (v) => ({ kg: v.kg }); break;
+    case 'med': fields = [{ type: 'num', id: 'qty', label: x.kind === 'in' ? 'Received' : x.kind === 'use' ? 'Issued' : 'Adjustment', suffix: x.unit ?? '', def: +x.qty }];
+      build = (v) => ({ qty: v.qty }); break;
+    case 'supply': fields = [{ type: 'num', id: 'qty', label: x.kind === 'in' ? 'Received' : 'Issued', suffix: x.unit ?? '', def: +x.qty }];
+      build = (v) => ({ qty: v.qty }); break;
+    case 'raw': fields = x.kind === 'count' ? [{ type: 'num', id: 'counted', label: 'Counted', suffix: 'kg', def: +x.counted }]
+      : [{ type: 'num', id: 'kg', label: 'Received', suffix: 'kg', def: +x.kg }];
+      build = (v) => (x.kind === 'count' ? { counted: v.counted } : { kg: v.kg }); break;
+    case 'confirm': fields = [{ type: 'num', id: 'received', label: `Arrived (of ${n0(+x.issued)} issued)`, suffix: x.unit ?? '', def: +x.received }];
+      build = (v) => ({ received: v.received }); break;
   }
+  const removeOnly = REMOVE_ONLY.includes(r.kind);
   return {
     title: 'Correct a record',
     steps: false,
     intro: <div className="calc"><div><span>{what}</span></div>
       {report && <div><span>Reported by {report.by}: {report.what}</span></div>}
-      <div><span>For {dlabel(r.d)}. The wrong record stays in the history, marked as corrected, and the right one is saved for the same day. Stock counts after it keep their figures, and the monthly workbook follows.</span></div></div>,
+      <div><span>For {dlabel(r.d)}. The wrong record stays in the history, marked as corrected, and the right one is saved for the same day. Counts after it keep their figures, the monthly workbook follows, and the owner sees the change.</span></div>
+      {removeOnly && <div><span>This record can only be removed. Then enter it again with the right figures.</span></div>}</div>,
     fields: [
-      { type: 'select', id: 'mode', label: 'What to do', options: [['fix', 'Enter the right figures'], ['remove', 'Remove it: it should not have been entered']] },
+      { type: 'select', id: 'mode', label: 'What to do', options: removeOnly ? [['remove', 'Remove it']] : [['fix', 'Enter the right figures'], ['remove', 'Remove it: it should not have been entered']] },
       { type: 'group', show: (v) => v.mode !== 'remove', fields },
       { type: 'text', id: 'reason', label: 'Reason', placeholder: 'e.g. typed 30 instead of 20', def: report ? report.what.slice(0, 120) : '' },
     ],
@@ -1089,8 +1108,10 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
     onSubmit: async (v) => {
       if (!String(v.reason ?? '').trim()) throw new Error('Give the reason for the correction.');
       if (r.kind === 'sale' && v.mode !== 'remove' && (v.credit || 0) > 0 && !String(v.customer ?? '').trim()) throw new Error('Credit needs the customer\'s name.');
-      await rpc('rpc_correct', { p_kind: r.kind, p_id: r.id, p_reason: String(v.reason).trim(), p_new: v.mode === 'remove' ? { remove: true } : build(v), p_report: report?.id ?? null });
-      return v.mode === 'remove' ? 'Removed. It stays in the history, marked as corrected.' : `Corrected for ${dlabel(r.d)}.`;
+      const remove = v.mode === 'remove' || removeOnly;
+      await rpc('rpc_correct', { p_kind: r.kind, p_id: r.id, p_reason: String(v.reason).trim(), p_new: remove ? { remove: true } : build(v), p_report: report?.id ?? null });
+      return remove ? 'Removed. It stays in the history, marked as corrected.'
+        : r.kind === 'count' && v.diff === 'starting' ? `Saved as the starting stock for ${dlabel(r.d)}. The difference is no longer a variance.` : `Corrected for ${dlabel(r.d)}.`;
     },
   };
 }

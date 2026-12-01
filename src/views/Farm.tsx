@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { rpc } from '../lib/api';
 import { addDays, daysBetween, dlabel, eggs, n0, pct, range } from '../lib/format';
-import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedLeft, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
+import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
 import {
   collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
   storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm,
@@ -71,7 +71,7 @@ export function StorePending({ D }: { D: Dashboard }) {
   return <Card title={D.me.role === 'clerk' ? 'Confirm what the store issued' : 'Waiting for the production clerk'} aside={<span className="chip sev-info">{list.length}</span>}>
     <div className="list">{list.map((x) => <div className="li" key={`${x.kind}${x.id}`}>
       <span className="av" style={{ background: `var(${x.kind === 'feed' ? '--f-low' : '--l-rayan'})` }}><Icon name={x.kind === 'feed' ? 'sack' : 'syringe'} /></span>
-      <div className="mid"><b>{x.kind === 'feed' ? 'Feed' : x.what} for {x.house}</b><small>{n0(x.qty)} {x.unit} issued {x.d === D.today ? 'today' : dlabel(x.d)}{x.by_name ? ` by ${x.by_name}` : ''}</small></div>
+      <div className="mid"><b>{x.kind === 'feed' ? 'Feed' : x.what} {x.house_id ? `for ${x.house}` : 'from the store'}</b><small>{n0(x.qty)} {x.unit} issued {x.d === D.today ? 'today' : dlabel(x.d)}{x.by_name ? ` by ${x.by_name}` : ''}</small></div>
       {can && <div className="end"><button className="act" onClick={() => ui.openForm(confirmIssueForm(D, x))}>Confirm</button></div>}</div>)}</div>
   </Card>;
 }
@@ -90,22 +90,27 @@ function feedActions(D: Dashboard, ui: ReturnType<typeof useUI>) {
 }
 
 /**
- * Feed in each house today (24 Nov 2026): what the store issued, what the
- * production clerk recorded eaten, grams a bird, and feed left in the house
- * since feed eaten began.
+ * Feed in each house today (24 Nov 2026; 2 Dec 2026: the store issues feed to
+ * the production clerk, not to a house). What the production clerk recorded
+ * each house ate and grams a bird, and the feed left with the production clerk:
+ * what reached them from the store since feed eaten began, less what was eaten.
  */
 function FeedHouses({ D }: { D: Dashboard }) {
   const ui = useUI(), t = D.today, live = D.houses.filter((h) => h.active && h.birds_at_start > 0);
   if (D.feed_houses === undefined || !D.settings.feed_eaten_from || !live.length) return null;
   const can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
+  const pool = D.feed_pool, left = feedWithClerk(D);
   return <Card title="Feed in each house" aside={can ? <button className="lnk" onClick={() => ui.openForm(feedEatenForm(D))}>Feed eaten</button> : <span className="muted">{dlabel(t)}</span>}>
+    {pool && <div className="li" style={{ marginBottom: 6 }}><span className="av" style={{ background: 'var(--l-farm)' }}><Icon name="sack" /></span>
+      <div className="mid"><b>With the production clerk</b><small>Issued from the store today {n0(+pool.issued_today)} kg{+pool.waiting ? ` · ${n0(+pool.waiting)} kg still to confirm` : ''}</small></div>
+      <div className="end">{left === null ? '–' : `${n0(Math.max(0, left))} kg`}<small>left to feed</small></div></div>}
     <div className="list">{live.map((h, i) => {
-      const f = feedHouse(D, t, h.id), hens = hensNow(D, h.id), left = feedLeft(D, h.id), g = hens && f.eaten ? (f.eaten * 1000) / hens : 0;
+      const f = feedHouse(D, t, h.id), hens = hensNow(D, h.id), g = hens && f.eaten ? (f.eaten * 1000) / hens : 0;
       return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="scoop" /></span>
-        <div className="mid"><b>{h.name}</b><small>Issued today {n0(f.issued)} kg · eaten {f.eaten ? `${n0(f.eaten)} kg` : 'not recorded yet'}</small>
+        <div className="mid"><b>{h.name}</b><small>Eaten today {f.eaten ? `${n0(f.eaten)} kg` : 'not recorded yet'}</small>
           {g > 0 && <small>{n0(g)} g a bird{g < 90 || g > 140 ? ' · outside the usual 110 to 125 g' : ''}</small>}</div>
-        <div className="end">{left === null ? '–' : `${n0(Math.max(0, left))} kg`}<small>left in the house</small></div></div>; })}</div>
-    <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Left in the house is the feed the store issued to it since {dlabel(D.settings.feed_eaten_from)}, less what was recorded eaten.</p>
+        <div className="end">{f.eaten ? `${n0(f.eaten)} kg` : '–'}<small>eaten</small></div></div>; })}</div>
+    <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>The store issues feed to the production clerk, who feeds the houses. Left to feed is what reached the production clerk since {dlabel(D.settings.feed_eaten_from)}, less what the houses were recorded eating.</p>
   </Card>;
 }
 

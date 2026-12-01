@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { loadWeeklyReport, type WeeklyReport } from '../lib/api';
 import { AlertList, BarList, Card, Delta, Empty, FeedCard, Kpi, LocDot, Skel, SkelList, TankCard, sevClass, sevVar } from '../ui/widgets';
 import { HouseLayChart, PayChart, ProductionChart, SalesChart, WaterChart, houseColor } from './charts';
-import { MistakeReports, NoticeList, OutstandingCredits } from './common';
+import { ManagerChanges, MistakeReports, NoticeList, OutstandingCredits } from './common';
 import { MonthBooks } from './MonthBooks';
 import { buildWeekReport } from '../lib/report';
 import { GUIDE } from '../lib/knowledge';
@@ -74,6 +74,7 @@ export function Alerts({ D, version }: ViewProps) {
     <div className="sample"><div><h2>{D.me.role === 'manager' ? `Hello, ${D.me.display_name}` : 'Alerts'}</h2><div className="muted">{dlabel(D.today)} · Central Farm · {n0(hensNow(D))} hens</div></div></div>
     <MissingDays D={D} gaps={gaps} />
     <MistakeReports D={D} version={version} />
+    <ManagerChanges D={D} version={version} />
     <DayRanking D={D} version={version} />
     <Card title="Alerts" aside={<span className={`chip ${A.some((a) => a.sev === 'red' || a.sev === 'orange') ? 'sev-orange' : 'sev-info'}`}>{A.length} open</span>}><AlertList list={A} /></Card>
     <div className="grid2"><FeedCard D={D} /><TankCard D={D} /></div>

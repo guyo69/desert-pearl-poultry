@@ -78,7 +78,7 @@ export function ClerkSteps({ D }: { D: Dashboard }) {
   const steps: Step[] = [
     { label: 'Read the water tank', detail: tank && D.tank?.d === t ? `Read today: ${Math.round(tank.level * 100)}%` : 'First thing: how full is the tank?', done: D.tank?.d === t, go: () => ui.openForm(tankForm(D)), act: 'Read', work: 'check', icon: 'tank' },
     ...counter,
-    { label: 'Feed from the store', detail: pendFeed.length ? `${pendFeed.length} issue${pendFeed.length === 1 ? '' : 's'} to confirm: check what reached each house` : feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today, all confirmed` : 'The inventory clerk issues feed to each house; confirm what arrives',
+    { label: 'Feed from the store', detail: pendFeed.length ? `${pendFeed.length} issue${pendFeed.length === 1 ? '' : 's'} to confirm: check what arrived` : feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today, all confirmed` : 'The inventory clerk issues feed to you; confirm what arrives',
       done: feed > 0 && !pendFeed.length, go: pendFeed[0] ? () => ui.openForm(confirmIssueForm(D, pendFeed[0])) : undefined, act: 'Confirm', work: 'in', icon: 'sack' },
     { label: 'Water drunk', detail: noWater.length ? `Still to record: ${noWater.map((h) => h.name).join(', ')}` : 'Every house recorded', done: !noWater.length, go: () => ui.openForm(waterIntakeForm(D)), work: 'check', icon: 'drop' },
     { label: 'Collect and grade the eggs', detail: noEggs.length ? `Still to collect: ${noEggs.map((h) => h.name).join(', ')}. Normal, jumbo, cracked, damaged.` : `${eggs(produced(D, [t]))} collected today`, done: !noEggs.length, go: () => ui.openForm(collectForm(D)), work: 'make', icon: 'egg' },

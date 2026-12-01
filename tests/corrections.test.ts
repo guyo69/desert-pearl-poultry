@@ -11,11 +11,15 @@ describe('what the farm manager can correct', () => {
   });
   it('says why not', () => {
     expect(canCorrect(row('sale', {}, '2026-11-25', true), '2026-11-26')).toBe('Already corrected');
-    expect(canCorrect(row('count', { kind: 'opening_balance' }), '2026-11-26')).toMatch(/owner/);
     expect(canCorrect(row('brk', { transit: true }), '2026-11-26')).toMatch(/delivery/);
     expect(canCorrect(row('money', { kind: 'variance' }), '2026-11-26')).toMatch(/cash count/);
-    expect(canCorrect(row('med'), '2026-11-26')).toMatch(/Sage Design Lab/);
-    expect(canCorrect(row('sale', {}, '2026-09-01'), '2026-11-26')).toMatch(/62 days/);
+    expect(canCorrect(row('raw', { kind: 'mill' }), '2026-11-26')).toMatch(/milling/);
+    expect(canCorrect(row('flock'), '2026-11-26')).toMatch(/Sage Design Lab/);
+  });
+  it('lets the farm manager correct any record, any day (2 Dec 2026)', () => {
+    for (const k of ['feed', 'med', 'supply', 'raw', 'mill', 'confirm', 'credit']) expect(canCorrect(row(k), '2026-11-26'), k).toBe(true);
+    expect(canCorrect(row('count', { kind: 'opening_balance' }), '2026-11-26')).toBe(true);
+    expect(canCorrect(row('sale', {}, '2026-01-01'), '2026-11-26')).toBe(true);
   });
 });
 

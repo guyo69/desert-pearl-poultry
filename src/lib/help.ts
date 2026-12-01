@@ -44,7 +44,7 @@ export const TIPS: Record<Who, Tip[]> = {
   store: [
     { id: 'store.next', tab: 'store', target: 'next', title: 'Start here', text: 'The big button is the one thing to do now.' },
     { id: 'store.in', tab: 'store', target: 'tile:Feed received', title: 'Deliveries first', text: 'Count the bags as they come off the lorry.' },
-    { id: 'store.issue', tab: 'store', target: 'tile:Issue feed', title: 'Feed for a house', text: 'The production clerk confirms what arrived.' },
+    { id: 'store.issue2', tab: 'store', target: 'tile:Issue feed', title: 'Feed to the production clerk', text: 'No house to choose. The production clerk confirms it.' },
     { id: 'store.mill', tab: 'store', target: 'tile:Feed milled', title: 'After each mixing', text: 'Enter the tonnes. The recipe works out the rest.' },
     { id: 'store.week', tab: 'store', target: 'week', title: 'Your week', text: 'Each tick is a day with every step entered.' },
     { id: 'store.millcard', tab: 'mill', target: 'mill', title: 'What you can mill', text: 'Tonnes the store can make now, and what runs out first.' },
@@ -56,8 +56,8 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'manager.ov', tab: 'alerts', target: 'tab:ov', title: 'The whole business today', text: 'Eggs, sales and every outlet on one screen.' },
     { id: 'manager.report', tab: 'alerts', target: 'tab:report', title: 'Weekly farm report', text: 'What needs attention this week, and who should act.' },
     { id: 'manager.settings', tab: 'alerts', target: 'tab:settings', title: 'Settings', text: 'Houses, staff, prices and the monthly workbooks.' },
+    { id: 'manager.changes', tab: 'alerts', target: 'changes', title: 'Every change you make', text: 'Listed here and seen by the owner, with your reason.' },
     { id: 'manager.search', tab: '*', target: 'search', title: 'Search', text: 'Find any screen, form or answer by typing a word.' },
-    { id: 'manager.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   owner: [
     { id: 'owner.today', tab: 'ov', target: 'today', title: 'Today at a glance', text: 'Eggs, lay rate, sales and funds, live.' },
@@ -91,11 +91,11 @@ export const TASKS: Record<Who, Task[]> = {
   ],
   clerk: [
     { title: 'Read the water tank', steps: ['First thing in the morning, read the tank level.', 'Record a new reading after every refill.'], action: 'tank', keywords: 'water level morning' },
-    { title: 'Confirm what the store issued', steps: ['As feed or medicine reaches a house, open it.', 'Enter what actually arrived. Say what happened if less.'], action: 'confirm', keywords: 'feed medicine store arrived' },
+    { title: 'Confirm what the store issued', steps: ['When feed or medicine from the store reaches you, open it.', 'Enter what actually arrived. Say what happened if less.'], action: 'confirm', keywords: 'feed medicine store arrived' },
     { title: 'Open the farm counter', steps: ['Count the eggs on hand at the counter.', 'Save the opening count before the first sale.'], action: 'count_open', keywords: 'opening open morning counter' },
     { title: 'Water drunk', steps: ['Enter the litres each house drank.'], action: 'water', keywords: 'litres drink' },
     { title: 'Collect and grade the eggs', steps: ['Choose the house.', 'Enter normal, cracked, jumbo and damaged.', 'Or use the Daily house sheet for every house at once.'], action: 'collect', keywords: 'eggs collection grade' },
-    { title: 'Feed eaten', steps: ['Choose bags or kilograms.', 'Enter what the birds in each house ate today.', 'The app shows grams a bird and the feed left in the house.'], action: 'feed_eaten', keywords: 'feed eaten ate consumption' },
+    { title: 'Feed eaten', steps: ['Choose bags or kilograms.', 'Enter what the birds in each house ate today.', 'The app shows grams a bird and the feed you have left.'], action: 'feed_eaten', keywords: 'feed eaten ate consumption' },
     { title: 'Record deaths', steps: ['Enter the birds that died, the house and the cause.'], action: 'mortality', keywords: 'dead died mortality birds' },
     { title: 'Sell at the farm counter', steps: ['Enter the trays and pieces sold.', 'Split the money: cash, Till, Paybill or credit.', 'Credit needs the customer\'s name.'], action: 'sale', keywords: 'sell customer money counter' },
     { title: 'Send eggs out', steps: ['Choose an outlet or the van, enter the eggs, save.', 'They confirm the count on arrival.'], action: 'dispatch', keywords: 'issue send transfer outlet' },
@@ -104,7 +104,7 @@ export const TASKS: Record<Who, Task[]> = {
   ],
   store: [
     { title: 'Record a delivery', steps: ['Count the bags or items as they arrive.', 'Note the supplier. Payment is for the farm manager.'], action: 'feed_in', keywords: 'received delivery supplier bags' },
-    { title: 'Issue feed to a house', steps: ['Choose the house and the bags.', 'The production clerk confirms what arrived.'], action: 'feed_issue', keywords: 'feeding house bags' },
+    { title: 'Issue feed to the production clerk', steps: ['Enter the bags. There is no house to choose: the production clerk feeds the houses.', 'The production clerk confirms what arrived.'], action: 'feed_issue', keywords: 'feeding house bags production clerk' },
     { title: 'Record a milling', steps: ['After mixing, enter the tonnes.', 'The recipe takes each raw material out of the store.', 'The feed goes into the feed store in bags.'], action: 'mill', keywords: 'mill mix tonnes recipe' },
     { title: 'Raw material received', steps: ['Choose the material and enter the bags or kg.'], action: 'raw_in', keywords: 'maize soybean bran limestone' },
     { title: 'Count the store', steps: ['Count each raw material.', 'The app records the difference from its book.'], action: 'raw_count', keywords: 'stock take count' },
@@ -112,7 +112,8 @@ export const TASKS: Record<Who, Task[]> = {
   ],
   manager: [
     { title: 'Check Alerts', steps: ['Start on Alerts: days with gaps, deliveries on the way and store issues waiting.'], action: 'go:alerts', keywords: 'morning start' },
-    { title: 'Correct a mistake', steps: ['Alerts, Mistakes reported, Correct. Or find the record and tap Correct.', 'Enter the right figures, or Remove it, with the reason.', 'The wrong record stays in the history; the workbook follows.'], action: 'go:alerts', keywords: 'correct mistake wrong error fix typo' },
+    { title: 'Correct a mistake', steps: ['Alerts, Mistakes reported, Correct. Or find any record, any day, and tap Correct: store records too.', 'Enter the right figures, or Remove it, with the reason.', 'The wrong record stays in the history; the owner sees each change.'], action: 'go:alerts', keywords: 'correct mistake wrong error fix typo store feed issue' },
+    { title: 'A count is off because of old records', steps: ['When records from before the app were never entered, the book is wrong, not the count.', 'Tap Correct on the count, keep the figures, and choose Stock from before the app.', 'It becomes the starting stock, not a variance.'], action: 'go:alerts', keywords: 'variance starting stock opening book wrong difference' },
     { title: 'Fill a missed day', steps: ['Open Days with gaps and choose Fill in.', 'Enter it from the paper book, up to 62 days back.', 'Or mark an outlet closed for that day.'], action: 'go:alerts', keywords: 'gap missing earlier day' },
     { title: 'Record an expense or move money', steps: ['Expenses and banking are under Money.'], action: 'expense', keywords: 'expense money bank pay' },
     { title: 'Add a member of staff', steps: ['Settings, Staff, Add staff.', 'They sign in with 0000 once and choose a password.'], action: 'staff', keywords: 'user account staff new' },
@@ -158,8 +159,8 @@ export const FAQS: Record<Who, Faq[]> = {
   ],
   clerk: [
     { q: 'I entered a wrong figure.', a: 'Find it in your records and tap Mistake?. Say what is right. The farm manager corrects it.' },
-    { q: 'Where do I record feed and medicine?', a: 'The inventory clerk issues them and you confirm what reached each house. Then record the feed each house ate with Feed eaten.' },
-    { q: 'Feed issued or feed eaten?', a: 'Issued is what left the store for a house. Eaten is what the birds finished. The rest is left in the house.' },
+    { q: 'Where do I record feed and medicine?', a: 'The inventory clerk issues feed to you and you confirm what arrived. Then record the feed each house ate with Feed eaten.' },
+    { q: 'Feed issued or feed eaten?', a: 'Issued is what left the store for you. Eaten is what the birds in each house finished. The rest is still with you.' },
     { q: 'Do I still sell at the farm counter?', a: 'Yes. Your own account now has Sales and Money. Open count in the morning, record each sale, close in the evening.' },
     { q: 'Cracked or damaged?', a: 'Cracked eggs can still be sold. Damaged or broken eggs are written off.' },
     { q: 'I forgot to record yesterday.', a: 'You can only record today. The farm manager can enter yesterday.' },
@@ -176,6 +177,8 @@ export const FAQS: Record<Who, Faq[]> = {
   ],
   manager: [
     { q: 'A day was missed.', a: 'Days with gaps opens the right sheet. You can enter up to 62 days back.' },
+    { q: 'A count shows a big variance nobody can explain.', a: 'If records from before the app were never entered, tap Correct on the count and choose Stock from before the app. It becomes the starting stock.' },
+    { q: 'The inventory clerk entered a store record wrongly.', a: 'Find it under Feed or the Feed mill and tap Correct. Every change shows to the owner.' },
     { q: 'I changed a price. What about old sales?', a: 'New prices apply from now. Earlier sales keep their price.' },
     { q: 'The tank keeps showing low.', a: 'Check the tank size under Settings, then record a fresh tank reading.' },
     { q: 'Why can I not see the owner in Staff?', a: 'Only the owner manages owner accounts.' },

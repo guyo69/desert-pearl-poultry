@@ -208,18 +208,20 @@ function AppProblems() {
 export function Setup(p: ViewProps & { signOut: (everywhere?: boolean) => void }) {
   const { D } = p, ui = useUI();
   const owner = D.me.role === 'owner';
+  // opening balances: the owner, and since 2 Dec 2026 the farm manager too
+  const lead = owner || D.me.role === 'manager';
   const [sec, setSec] = useState<'setup' | 'security'>('setup');
   return <>
     {owner && <Seg value={sec} options={[['setup', 'Farm setup'], ['security', 'Sign-in security']]} onChange={setSec} />}
     {sec === 'security' ? <SecurityLog /> : <>
-      {owner && !D.settings.go_live && <div className="banner warn"><div><b>Enter opening balances</b><p>On go-live morning, count eggs at every location, cash, M-Pesa and bank balances, feed and water, then enter them here.</p></div>
+      {lead && !D.settings.go_live && <div className="banner warn"><div><b>Enter opening balances</b><p>On go-live morning, count eggs at every location, cash, M-Pesa and bank balances, feed and water, then enter them here.</p></div>
         <button className="btn yolk" onClick={() => ui.openForm(openingForm(D))}>Opening balances</button></div>}
       <HousesFlocks D={D} />
       <Staff {...p} />
       <Thresholds {...p} />
       <MonthBooks D={D} />
       <AppProblems />
-      {owner && D.settings.go_live && <Card title="Opening balances" aside={<span className="muted">went live {dnum(D.settings.go_live)}</span>}>
+      {lead && D.settings.go_live && <Card title="Opening balances" aside={<span className="muted">went live {dnum(D.settings.go_live)}</span>}>
         <p className="muted" style={{ margin: '0 0 10px', fontSize: 14 }}>Re-entering counts adds a correction for the difference. Use the daily counts for routine checks.</p>
         <button className="btn sm alt" onClick={() => ui.openForm(openingForm(D))}>Re-enter opening balances</button></Card>}
     </>}

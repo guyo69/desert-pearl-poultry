@@ -129,7 +129,7 @@ do $$ declare r jsonb; cc cash_counts; begin
   perform rpc_expense('CASH:FARM', 50, 'Transport', 'Boda');
 end $$;
 select t_err($$select rpc_correct('money', (select max(id) from money_moves where kind = 'expense'), '', '{"amount": 40}')$$, 'reason');
-select t_err($$select rpc_correct('med', 1, 'x', '{}')$$, 'cannot be corrected here');
+select t_err($$select rpc_correct('flock', 1, 'x', '{}')$$, 'cannot be corrected here');   -- flocks are edited with Edit flock
 do $$ begin
   assert jsonb_array_length(rpc_corrections()) >= 7, 'the log';
   assert (select count(*) from jsonb_array_elements(rpc_corrections()) c where c->>'reason' = 'Typed 30 instead of 20' and c->>'reported_by' is not null) = 1, 'with who reported it';

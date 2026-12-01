@@ -50,7 +50,9 @@ export interface Transfer {
   id: number; d: string; recorded_at: string; from_loc: string; to_loc: string;
   sent_n: number; sent_b: number; sent_c: number; sent_j: number; status: 'in_transit' | 'received'; note: string | null;
 }
-export interface StockCount { id: number; location_id: string; kind: 'open' | 'close' | 'opening_balance'; d: string; recorded_at: string; cnt_n: number; cnt_b: number; cnt_c: number; cnt_j: number; adj_n: number; adj_b: number; adj_c: number; adj_j: number }
+export interface StockCount { id: number; location_id: string; kind: 'open' | 'close' | 'opening_balance'; d: string; recorded_at: string; cnt_n: number; cnt_b: number; cnt_c: number; cnt_j: number; adj_n: number; adj_b: number; adj_c: number; adj_j: number;
+  /** starting stock set by the farm manager at this count (2 Dec 2026): stock from before the app, not a variance */
+  base_n?: number; base_b?: number; base_c?: number; base_j?: number; base_note?: string | null }
 export interface CashCount { id: number; location_id: string; counted: number; expected: number; diff: number; recorded_at: string }
 export interface Notice { id: number; created_at: string; sev: Sev; title: string; body: string; to_roles: Role[]; location_id: string | null; kind: string | null; read: boolean }
 export interface Credit { location_id: string; customer: string; owed: number; since: string; sales: number; last_paid: string | null }
@@ -78,6 +80,8 @@ export interface Dashboard {
   /** per house per day: feed the store issued and feed recorded eaten; feed left in each house since feed_eaten_from (absent on an older server) */
   feed_houses?: { d: string; house_id: string; issued: number; eaten: number }[];
   feed_left?: { house_id: string; kg: number }[];
+  /** feed with the production clerk (2 Dec 2026): received from the store since feed eaten began, eaten by the houses, issued today, still to confirm */
+  feed_pool?: { from: string; received: number; eaten: number; issued_today: number; waiting: number } | null;
   notifications: Notice[];
 }
 

@@ -35,7 +35,7 @@ export const ACTION_META: ActionMeta[] = [
   { id: 'feed_eaten', label: 'Feed eaten', keywords: 'feed eaten ate consumption house bags kg chakula', who: ['clerk', 'manager'], enter: true },
   { id: 'confirm', label: 'Confirm what the store issued', keywords: 'confirm feed medicine arrived store', who: ['clerk', 'manager'], enter: true },
   { id: 'feed_in', label: 'Feed received', keywords: 'feed delivery bags supplier received', who: ['store', 'manager'], enter: true },
-  { id: 'feed_issue', label: 'Issue feed to a house', keywords: 'feed issue house bags feeding', who: ['store', 'manager'], enter: true },
+  { id: 'feed_issue', label: 'Issue feed to the production clerk', keywords: 'feed issue house bags feeding production clerk', who: ['store', 'manager'], enter: true },
   { id: 'med_in', label: 'Medicine received', keywords: 'medicine vaccine delivery received', who: ['store', 'manager'], enter: true },
   { id: 'med_issue', label: 'Issue medicine to a house', keywords: 'medicine vaccine issue house', who: ['store', 'manager'], enter: true },
   { id: 'supply_in', label: 'Supplies received', keywords: 'trays packaging cleaning supplies delivery received', who: ['store', 'manager'], enter: true },

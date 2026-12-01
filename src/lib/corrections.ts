@@ -1,20 +1,24 @@
 // Correcting a mistake in data entry (26 Nov 2026). The farm manager corrects;
 // everyone else reports. A correction never edits a record: the wrong one is
 // marked corrected and the right one saved for the same day (rpc_correct).
+// Since 2 Dec 2026 the farm manager corrects any record, any day, the farm
+// store's records too, and can save a count's difference as starting stock.
 import type { ActivityRow } from './types';
 
 /** Kinds of record the farm manager can correct from the app. */
-export const CORRECTABLE = ['sale', 'count', 'cash', 'collect', 'mort', 'water', 'eaten', 'brk', 'issue', 'xfer', 'money'] as const;
+export const CORRECTABLE = ['sale', 'count', 'cash', 'collect', 'mort', 'water', 'eaten', 'brk', 'issue', 'xfer', 'money',
+  'feed', 'med', 'supply', 'raw', 'mill', 'confirm', 'credit'] as const;
+/** Records that can only be removed (then entered again with the right figures). */
+export const REMOVE_ONLY = ['mill', 'credit'];
 
 /** Whether this record can be corrected here, or why not. */
 export function canCorrect(r: Pick<ActivityRow, 'kind' | 'voided' | 'data' | 'd'>, today: string): true | string {
   if (r.voided) return 'Already corrected';
   if (!(CORRECTABLE as readonly string[]).includes(r.kind)) return 'Tell Sage Design Lab what needs changing';
-  if (r.kind === 'count' && r.data.kind === 'opening_balance') return 'Opening balances are set by the owner';
   if (r.kind === 'brk' && r.data.transit) return 'Correct the delivery instead';
   if (r.kind === 'money' && !['expense', 'move'].includes(r.data.kind)) return 'Correct the cash count instead';
-  const back = (Date.parse(today) - Date.parse(r.d)) / 864e5;
-  if (back > 62) return 'More than 62 days ago';
+  if (r.kind === 'raw' && r.data.kind === 'mill') return 'Correct the milling instead';
+  void today;   // any day (2 Dec 2026)
   return true;
 }
 
@@ -38,6 +42,7 @@ export const asRow = (kind: string, rec: Record<string, any>): ActivityRow => ({
 const KIND_NAME: Record<string, string> = {
   sale: 'Sale', count: 'Stock count', cash: 'Cash count', collect: 'Egg collection', mort: 'Deaths', water: 'Water', eaten: 'Feed eaten',
   brk: 'Damaged eggs', issue: 'Eggs given away', xfer: 'Delivery', money: 'Money',
+  feed: 'Feed', med: 'Medicine', supply: 'Supplies', raw: 'Raw material', mill: 'Milling', confirm: 'Issue confirmed', credit: 'Credit paid',
 };
 export const kindName = (k: string) => KIND_NAME[k] ?? 'Record';
 
@@ -47,7 +52,7 @@ export function changeLine(c: Pick<Correction, 'kind' | 'old' | 'new' | 'removed
   const pick = (x: any): string => {
     switch (c.kind) {
       case 'sale': return `${eggs(x)} eggs, KES ${Math.round(+x.value).toLocaleString('en-KE')}`;
-      case 'count': return `${eggs(x, 'cnt_')} eggs counted`;
+      case 'count': { const b = eggs(x, 'base_'); return `${eggs(x, 'cnt_')} eggs counted${b ? `, starting stock ${b > 0 ? '+' : ''}${b}` : ''}`; }
       case 'cash': return `KES ${Math.round(+x.counted).toLocaleString('en-KE')} counted`;
       case 'collect': return `${eggs(x) + (+x.dmg || 0)} eggs`;
       case 'mort': return `${x.birds} birds`;
@@ -57,6 +62,12 @@ export function changeLine(c: Pick<Correction, 'kind' | 'old' | 'new' | 'removed
       case 'issue': return `${eggs(x)} eggs`;
       case 'xfer': return x.status === 'received' ? `${eggs(x, 'sent_')} sent, ${eggs(x, 'recv_')} arrived` : `${eggs(x, 'sent_')} sent`;
       case 'money': return `KES ${Math.round(+x.amount).toLocaleString('en-KE')}`;
+      case 'feed': return `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
+      case 'med': case 'supply': return `${+x.qty}`;
+      case 'raw': return x.kind === 'count' ? `${Math.round(+x.counted).toLocaleString('en-KE')} kg counted` : `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
+      case 'mill': return `${+x.tonnes} tonnes milled`;
+      case 'confirm': return `${+x.received} of ${+x.issued} arrived`;
+      case 'credit': return `KES ${Math.round(+x.amount).toLocaleString('en-KE')} paid`;
       default: return '';
     }
   };
