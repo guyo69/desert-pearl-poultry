@@ -1,0 +1,124 @@
+// The inventory clerk's and production clerk's forms of 3 Dec 2026: what each one
+// sends to the server, from the fixture dashboards (tests/fixtures).
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import manager from './fixtures/manager.json';
+import clerk from './fixtures/clerk.json';
+import type { Dashboard } from '../src/lib/types';
+import { values, type FormSpec, type V } from '../src/ui/ui';
+
+const calls: { fn: string; args: Record<string, any> }[] = [];
+vi.mock('../src/lib/api', () => ({
+  rpc: vi.fn(async (fn: string, args: Record<string, any>) => {
+    calls.push({ fn, args });
+    if (fn === 'rpc_store') return { id: 1, stock: 100, unit: 'g', name: 'X', counted: 1000, difference: -12 };
+    if (fn === 'rpc_water_meter') return { litres: 3400, started: false };
+    if (fn === 'rpc_clerk_med') return { name: 'X', unit: 'g', left: 5, differ: 1 };
+    if (fn === 'rpc_raw_count') return { differ: 0 };
+    return {};
+  }),
+  staffAdmin: vi.fn(),
+}));
+const F = await import('../src/forms/forms');
+
+const M = manager.dashboard as unknown as Dashboard;
+const C = clerk.dashboard as unknown as Dashboard;
+const store = { ...C, me: { ...C.me, role: 'store' } } as Dashboard;
+/** Fill a form as a person would: the defaults, then the answers typed. */
+const fill = (f: FormSpec, typed: V): V => {
+  const raw: V = {};
+  const walk = (fs: FormSpec['fields']) => fs.forEach((x: any) => {
+    if (x.fields) walk(x.fields);
+    else if (x.id) raw[x.id] = x.def ?? (x.type === 'select' ? x.options[0]?.[0] ?? '' : '');
+  });
+  walk(f.fields);
+  return values(f.fields, { ...raw, ...typed });
+};
+const submit = (f: FormSpec, typed: V) => f.onSubmit(fill(f, typed));
+beforeEach(() => { calls.length = 0; });
+
+describe('bags of each size', () => {
+  it('sends feed received as lines of bags with the kg in each', async () => {
+    const msg = await submit(F.storeFeedInForm(store), { b1: 10, k1: 50, b2: 4, k2: 70 });
+    expect(calls[0]).toEqual({ fn: 'rpc_store', args: { p_action: 'feed_in', p: { lines: [{ bags: 10, kg_per_bag: 50 }, { bags: 4, kg_per_bag: 70 }], note: null }, p_date: null } });
+    expect(msg).toBe('14 bags (780 kg) received into the store.');
+  });
+  it('asks for the kg in each bag', async () => {
+    await expect(submit(F.storeFeedInForm(store), { b1: 3 })).rejects.toThrow('Enter the kg in each bag on line 1');
+  });
+  it('issues feed in bags with loose kg', async () => {
+    await submit(F.storeFeedIssueForm(store), { b1: 2, k1: 70, loose: 5 });
+    expect(calls[0].args.p).toMatchObject({ lines: [{ bags: 2, kg_per_bag: 70 }], loose_kg: 5 });
+  });
+  it('counts the feed store, and an empty count must say 0', async () => {
+    const msg = await submit(F.feedCountForm(store), { b1: 20, k1: 50 });
+    expect(calls[0].args).toMatchObject({ p_action: 'feed_count', p: { lines: [{ bags: 20, kg_per_bag: 50 }], loose_kg: 0 } });
+    expect(msg).toContain('12 kg less than the book');
+    await expect(submit(F.feedCountForm(store), {})).rejects.toThrow('enter 0 for loose feed');
+    await submit(F.feedCountForm(store), { loose: 0 });
+    expect(calls[1].args.p).toMatchObject({ lines: [], loose_kg: 0 });
+  });
+  it('gives the farm manager the date', async () => {
+    const f = F.storeFeedInForm(M), day = M.today.slice(0, 8) + '01';
+    await f.onSubmit({ ...fill(f, { b1: 1, k1: 50 }), date: day });
+    expect(calls[0].args.p_date).toBe(day === M.today ? null : day);
+  });
+});
+
+describe('the raw material store on one form', () => {
+  it('sends only the materials counted, 0 included', async () => {
+    const raw = [{ id: 1, name: 'Maize', per_tonne: 533, bag_kg: 90, active: true, sort: 1, stock: 400 },
+      { id: 2, name: 'Wheat bran', per_tonne: 180, bag_kg: 50, active: true, sort: 2, stock: 100 },
+      { id: 3, name: 'Soybean', per_tonne: 130, bag_kg: 50, active: true, sort: 3, stock: 80 }];
+    const [a, b] = raw;
+    await submit(F.rawCountAllForm({ ...store, raw } as Dashboard), { [`rb${a.id}`]: 2, [`rk${a.id}`]: 10, [`rk${b.id}`]: 0 });
+    expect(calls[0].fn).toBe('rpc_raw_count');
+    expect(calls[0].args.p_rows).toEqual([{ material: a.id, counted_kg: 2 * a.bag_kg + 10 }, { material: b.id, counted_kg: 0 }]);
+  });
+});
+
+describe('the production clerk', () => {
+  it('reads a water meter', async () => {
+    const h = C.houses[0];
+    const msg = await submit(F.waterMeterForm(C, h.id), { r: 13400 });
+    expect(calls[0]).toEqual({ fn: 'rpc_water_meter', args: { p_house: h.id, p_reading: 13400, p_new_meter: false, p_note: null, p_date: null } });
+    expect(msg).toBe(`${h.name}: 3,400 L drunk since the last reading.`);
+    await expect(submit(F.waterMeterForm(C, h.id), {})).rejects.toThrow('Enter the meter reading.');
+  });
+  it('records deaths with a line per cause', async () => {
+    await submit(F.mortForm(C), { house: C.houses[1].id, c0: 1, c4: 2, c2: 1 });
+    expect(calls[0]).toEqual({ fn: 'rpc_deaths', args: { p_house: C.houses[1].id, p_rows: [{ cause: 'Unknown', birds: 1 }, { cause: 'Weak / culled', birds: 1 }, { cause: 'Injury', birds: 2 }], p_date: null } });
+    await expect(submit(F.mortForm(C), {})).rejects.toThrow('against a cause');
+  });
+  it('sends eggs to several places in one entry', async () => {
+    const f = F.dispatchForm(C, 'FARM');
+    expect(f.title).toBe('Send eggs');
+    await submit(f, { s_TUALA_n: 60, s_RAYAN_n: 30, s_RAYAN_c: 30 });
+    expect(calls[0]).toEqual({ fn: 'rpc_dispatch_many', args: { p_from: 'FARM', p_note: null,
+      p_items: [{ to: 'TUALA', n: 60, b: 0, c: 0, j: 0 }, { to: 'RAYAN', n: 30, b: 0, c: 30, j: 0 }].sort((x, y) => C.locations.findIndex((l) => l.id === x.to) - C.locations.findIndex((l) => l.id === y.to)) } });
+  });
+  it('sends on an earlier day for the farm manager', async () => {
+    const f = F.dispatchForm(M, 'FARM'), day = '2026-01-01';
+    await f.onSubmit({ ...fill(f, { s_TUALA_n: 30 }), date: day });
+    expect(calls[0].fn).toBe('rpc_send_eggs');
+    expect(calls[0].args.p_date).toBe(day);
+  });
+  it('keeps one destination for the van and the outlets', () => {
+    const pos = { ...C, me: { ...C.me, role: 'pos', location_id: 'TUALA' } } as Dashboard;
+    expect(F.dispatchForm(pos, 'TUALA').fields.some((x: any) => x.id === 'to')).toBe(true);
+  });
+  it('gives medicine to a house and counts it', async () => {
+    const med = C.medicines[0], h = C.houses[0];
+    await submit(F.clerkMedGiveForm(C), { med: String(med.id), house: h.id, qty: 5, purpose: 'Booster' });
+    expect(calls[0]).toEqual({ fn: 'rpc_clerk_med', args: { p_action: 'give', p: { medicine: med.id, house: h.id, qty: 5, purpose: 'Booster' }, p_date: null } });
+    const withMeds = { ...C, clerk_meds: [{ medicine_id: med.id, name: med.name, unit: med.unit, category: med.category, received: 10, waiting: 0, given: 5, adjust: 0, stock: 5, counted_on: null }] } as Dashboard;
+    await submit(F.clerkMedCountForm(withMeds), { [`m${med.id}`]: 4 });
+    expect(calls[1].args).toEqual({ p_action: 'count', p: { rows: [{ medicine: med.id, counted: 4 }], note: null }, p_date: null });
+    await expect(submit(F.clerkMedCountForm(withMeds), {})).rejects.toThrow('at least one medicine');
+  });
+  it('issues medicine from the store to the production clerk, with no house', async () => {
+    const med = store.medicines.find((m) => m.active && m.stock > 0);
+    if (!med) return;
+    await submit(F.storeMedIssueForm(store), { med: String(med.id), qty: 2 });
+    expect(calls[0].args.p).toEqual({ medicine: med.id, qty: 2, note: null });
+  });
+});

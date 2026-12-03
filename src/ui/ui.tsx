@@ -16,7 +16,7 @@ export type Field =
   | { type: 'note'; text: ReactNode }
   /** Several questions that belong on one page when the form goes step by step, under a heading;
    *  `live` shows the form's running total there, `quick` its quick-fill buttons. */
-  | { type: 'step'; title: string; fields: Field[]; live?: boolean; quick?: boolean };
+  | { type: 'step'; title: string; fields: Field[]; live?: boolean; quick?: boolean; /** show the title on a one-page form too */ head?: boolean };
 
 export interface FormSpec {
   title: string;
@@ -54,14 +54,19 @@ function initial(fields: Field[], v: V = {}): V {
   }
   return v;
 }
-/** Form values with empty numbers read as 0. */
+/** Form values with empty numbers read as 0; `$empty` lists the number boxes left empty (a count can tell 0 from not counted). */
 export function values(fields: Field[], raw: V): V {
-  const out: V = { ...raw };
+  const out: V = { ...raw }, empty: string[] = [];
   const walk = (fs: Field[]) => fs.forEach((f) => {
     if (f.type === 'pair' || f.type === 'group' || f.type === 'step') walk(f.fields);
-    else if (f.type === 'num' || f.type === 'eggs') out[f.id] = raw[f.id] === '' || raw[f.id] == null ? 0 : Number(raw[f.id]);
+    else if (f.type === 'num' || f.type === 'eggs') {
+      const blank = raw[f.id] === '' || raw[f.id] == null;
+      if (blank) empty.push(f.id);
+      out[f.id] = blank ? 0 : Number(raw[f.id]);
+    }
   });
   walk(fields);
+  out.$empty = empty;
   return out;
 }
 
@@ -105,7 +110,7 @@ const COUNTED = new Set(['pc', 'bags', 'birds', 'hens', 'trays', 'pieces', 'dose
 function FieldView({ f, v, set, big }: { f: Field; v: V; set: (p: V) => void; big?: boolean }) {
   switch (f.type) {
     case 'group': return f.show(v) ? <>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</> : null;
-    case 'step': return <>{big && <h3 className="step-q">{f.title}</h3>}{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</>;
+    case 'step': return <>{big ? <h3 className="step-q">{f.title}</h3> : f.head ? <h4 className="fld-h">{f.title}</h4> : null}{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</>;
     case 'pair': return <div className={big ? 'pair-big' : 'pair'}>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</div>;
     case 'note': return <div className="calc">{f.text}</div>;
     case 'eggs': return <EggsInput f={f} v={v} set={set} big={big} />;

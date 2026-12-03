@@ -1,15 +1,15 @@
 // The inventory clerk's screens: the farm store (feed, medicine, other
 // supplies), what still waits for the production clerk, and the store records.
 import { useState } from 'react';
-import { n0 } from '../lib/format';
+import { dlabel, n0 } from '../lib/format';
 import { feedInfo } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
-import { storeFeedInForm, storeFeedIssueForm, millForm, rawInForm, storeMedInForm, storeMedIssueForm, supplyForm, supplyInForm, supplyOutForm } from '../forms/forms';
+import { feedCountForm, rawCountAllForm, storeFeedInForm, storeFeedIssueForm, millForm, rawInForm, storeMedInForm, storeMedIssueForm, supplyForm, supplyInForm, supplyOutForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, FeedCard, Seg, Tile } from '../ui/widgets';
 import { RecordList } from './common';
-import { MedicineStore, StorePending } from './Farm';
+import { ForThem, MedicineStore, StorePending } from './Farm';
 import { MillCard } from './Mill';
 import { StoreSteps } from './Journey';
 import type { ViewProps } from './Management';
@@ -19,12 +19,14 @@ export function StoreHome({ D, version, go }: ViewProps) {
   const lowMeds = D.medicines.filter((m) => m.active && m.stock <= m.reorder);
   const lowSup = (D.supplies ?? []).filter((x) => x.active && x.stock <= x.reorder);
   return <>
-    <StoreSteps D={D} />
+    {D.me.role === 'store' ? <StoreSteps D={D} /> : <ForThem who="the inventory clerk" />}
     <div className="tiles">
       <Tile icon="sack" label="Issue feed" work="out" onClick={() => ui.openForm(storeFeedIssueForm(D))} />
       {(D.raw ?? []).length > 0 && <Tile icon="scoop" label="Feed milled" work="make" onClick={() => ui.openForm(millForm(D))} />}
       {(D.raw ?? []).length > 0 && <Tile icon="inbox" label="Raw material received" work="in" onClick={() => ui.openForm(rawInForm(D))} />}
       <Tile icon="inbox" label="Feed received" work="in" onClick={() => ui.openForm(storeFeedInForm(D))} />
+      <Tile icon="count" label="Count the feed store" work="check" onClick={() => ui.openForm(feedCountForm(D))} />
+      {(D.raw ?? []).length > 0 && <Tile icon="count" label="Count the raw materials" work="check" onClick={() => ui.openForm(rawCountAllForm(D))} />}
       <Tile icon="syringe" label="Issue medicine" work="out" onClick={() => ui.openForm(storeMedIssueForm(D))} />
       <Tile icon="inbox" label="Medicine received" work="in" onClick={() => ui.openForm(storeMedInForm(D))} />
       <Tile icon="box" label="Issue supplies" work="out" onClick={() => ui.openForm(supplyOutForm(D))} />
@@ -32,8 +34,10 @@ export function StoreHome({ D, version, go }: ViewProps) {
     </div>
     <StorePending D={D} />
     <MillCard D={D} compact go={go} />
-    <FeedCard D={D} actions={<><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to a house</button>
-      <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button></>} />
+    <FeedCard D={D} actions={<><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to the production clerk</button>
+      <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button>
+      <button className="btn sm alt" onClick={() => ui.openForm(feedCountForm(D))}><Icon name="count" />Count the feed store</button></>} />
+    {D.feed_count && D.me.role !== 'store' && <div className="ok-line" style={{ background: 'var(--surface-2)' }}><Icon name="count" />Last feed store count {dlabel(D.feed_count.d)}{D.feed_count.by_name ? ` by ${D.feed_count.by_name}` : ''}: {n0(+D.feed_count.counted)} kg, {Math.abs(+D.feed_count.diff) < 1 ? 'matched the book' : `${+D.feed_count.diff > 0 ? '+' : '−'}${n0(Math.abs(+D.feed_count.diff))} kg against the book`}</div>}
     {(lowMeds.length > 0 || lowSup.length > 0) && <Card title="Running low" aside={<button className="lnk" onClick={() => go('meds')}>Store items</button>}>
       <div className="list">{[...lowMeds.map((m) => ({ k: `m${m.id}`, name: m.name, stock: m.stock, unit: m.unit, reorder: m.reorder })),
         ...lowSup.map((x) => ({ k: `s${x.id}`, name: x.name, stock: x.stock, unit: x.unit, reorder: x.reorder }))].map((x) =>

@@ -231,6 +231,16 @@ export function alerts(D: Dashboard): Alert[] {
   if (farmReady && f.level < 1) A.push({ sev: bandSev(f.band), icon: 'sack', to: ['owner', 'manager', 'clerk', 'store'],
     title: `Feed buffer: ${f.band.label} (${pct(f.level, 0)})`,
     body: `${n0(f.stockBags)} bags in store against a ${n0(f.targetBags)}-bag weekly buffer. About ${f.cover.toFixed(1)} days left. Order ${f.bags} bag${f.bags === 1 ? '' : 's'}.` });
+  // the last feed store count, for two days, when it differed from the book (3 Dec 2026)
+  const fc = D.feed_count;
+  if (fc && Math.abs(+fc.diff) >= 1 && fc.d >= addDays(D.today, -1)) A.push({ sev: 'amber', icon: 'count', to: ['owner', 'manager'],
+    title: `Feed store count: ${n0(Math.abs(+fc.diff))} kg ${+fc.diff < 0 ? 'less' : 'more'} than the book`,
+    body: `${fc.by_name ?? 'The store'} counted ${n0(+fc.counted)} kg ${fc.d === D.today ? 'today' : 'yesterday'}. The book now follows the count. Correct the count under Activity if it was wrong.` });
+  // medicine given beyond what reached the production clerk from the store
+  const shortMeds = (D.clerk_meds ?? []).filter((m) => +m.stock < 0);
+  if (shortMeds.length) A.push({ sev: 'amber', icon: 'syringe', to: ['owner', 'manager'],
+    title: 'More medicine given than the production clerk received',
+    body: `${shortMeds.map((m) => `${m.name} ${n0(+m.stock)} ${m.unit}`).join(', ')}. Check the store's issues and what was confirmed, or ask him to count his medicine.` });
   // water tank
   const t = tankInfo(D);
   if (t && t.level < 0.75) A.push({ sev: bandSev(t.band), icon: 'drop', to: ['owner', 'manager', 'clerk'],

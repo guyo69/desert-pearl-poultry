@@ -18,22 +18,27 @@ const META: Record<ActivityRow['kind'], { icon: string; col: string }> = {
   credit: { icon: 'wallet', col: '--l-farm' }, supply: { icon: 'box', col: '--l-tuala' }, confirm: { icon: 'check', col: '--f-full' },
   raw: { icon: 'sack', col: '--info' }, mill: { icon: 'scoop', col: '--f-full' },
   flock: { icon: 'bird', col: '--l-van' }, eaten: { icon: 'scoop', col: '--f-low' },
+  meter: { icon: 'drop', col: '--info' }, cmed: { icon: 'syringe', col: '--l-rayan' },
 };
 const PAID_BY: Record<string, string> = { cash: 'Cash', till: 'M-Pesa Till', paybill: 'M-Pesa Paybill' };
 const q = (x: any, p = '') => ({ n: +x[`${p}n`] || 0, b: +x[`${p}b`] || 0, c: +x[`${p}c`] || 0, j: +x[`${p}j`] || 0 });
 const t4 = (v: { n: number; b: number; c: number; j: number }) => v.n + v.b + v.c + v.j;
+/** Bags of each size as entered (3 Dec 2026): "10 × 50 kg + 4 × 70 kg + 5 kg loose". */
+const linesOf = (lines: unknown): string => Array.isArray(lines) ? lines.map((l: any) => (l.loose_kg != null ? `${n0(+l.loose_kg)} kg loose` : `${n0(+l.bags)} × ${n0(+l.kg_per_bag)} kg`)).join(' + ') : '';
 
 export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: string; end: string } {
   const x = r.data, house = (id: string) => D.houses.find((h) => h.id === id)?.name ?? id;
   switch (r.kind) {
     case 'collect': return { title: `${house(x.house_id)} collection`, sub: `${mix(q(x))}${+x.dmg ? ` · ${x.dmg} damaged` : ''}`, end: eggs(t4(q(x)) + (+x.dmg || 0)) };
     case 'mort': return { title: `Deaths · ${house(x.house_id)}`, sub: x.cause, end: `${x.birds} bird${x.birds > 1 ? 's' : ''}` };
-    case 'feed': return x.kind === 'in' ? { title: `Feed received${x.bags ? ` · ${x.bags} bags` : ''}`, sub: x.cost ? kes(x.cost) : '', end: `+${n0(x.kg)} kg` }
+    case 'feed': return x.kind === 'in' ? { title: `Feed received${x.bags ? ` · ${n0(+x.bags)} bags` : ''}`, sub: [linesOf(x.lines), x.cost ? kes(x.cost) : ''].filter(Boolean).join(' · '), end: `+${n0(x.kg)} kg` }
+      : x.kind === 'adjust' && x.counted != null ? { title: 'Feed store counted', sub: [Math.abs(+x.kg) < 1 ? 'Matched the book' : `${+x.kg > 0 ? '+' : '−'}${n0(Math.abs(+x.kg))} kg against the book`,
+          linesOf(x.lines), x.note && x.note !== 'Store count' ? x.note : ''].filter(Boolean).join(' · '), end: `${n0(+x.counted)} kg` }
       : x.kind === 'use' ? { title: x.need_confirm ? `Feed issued to ${x.house_id ? x.house : 'the production clerk'}` : `Feed used · ${x.note ?? ''}`, sub: x.need_confirm ? `From the store · ${x.note ?? ''}` : x.house ?? '', end: `−${n0(x.kg)} kg` }
       : { title: 'Feed store adjusted', sub: x.note ?? '', end: `${x.kg > 0 ? '+' : ''}${n0(x.kg)} kg` };
     case 'water': return x.kind === 'tank' ? { title: 'Tank level reading', sub: x.note ?? '', end: `${n0(x.litres)} L` }
       : { title: `Water drunk · ${house(x.house_id)}`, sub: x.note ?? '', end: `${n0(x.litres)} L` };
-    case 'med': return { title: x.medicine, sub: `${x.kind === 'in' ? 'Received' : x.kind === 'use' ? 'Used' : 'Adjusted'}${x.house ? ` · ${x.house}` : ''}${x.note ? ` · ${x.note}` : ''}`, end: `${x.kind === 'use' ? '−' : '+'}${n0(Math.abs(x.qty))} ${x.unit}` };
+    case 'med': return { title: x.medicine, sub: `${x.kind === 'in' ? 'Received' : x.kind === 'use' ? (x.need_confirm ? 'Issued' : 'Used') : 'Adjusted'}${x.house ? ` · ${x.house === 'Production clerk' ? 'to the production clerk' : x.house}` : ''}${x.note ? ` · ${x.note}` : ''}`, end: `${x.kind === 'use' ? '−' : '+'}${n0(Math.abs(x.qty))} ${x.unit}` };
     case 'xfer': return { title: `${locShort(D, x.from_loc)} → ${locShort(D, x.to_loc)}`,
       sub: x.status === 'received' ? `Received ${timeOf(x.received_at)}${t4(q(x, 'recv_')) < t4(q(x, 'sent_')) ? ` · ${eggs(t4(q(x, 'sent_')) - t4(q(x, 'recv_')))} short${+x.recv_dmg ? ` (${x.recv_dmg} damaged)` : ''}` : ''}` : `In transit · ${mix(q(x, 'sent_'))}`,
       end: eggs(t4(q(x, 'sent_'))) };
@@ -67,6 +72,14 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'raw': return x.kind === 'count'
       ? { title: `${x.material} counted`, sub: `${Math.abs(+x.kg) < 0.5 ? 'Matched the book' : `${+x.kg > 0 ? '+' : '−'}${n0(Math.abs(+x.kg))} kg against the book`}${x.note ? ` · ${x.note}` : ''}`, end: `${n0(+x.counted)} kg` }
       : { title: `${x.material} received`, sub: `${n0(+x.kg / (+x.bag_kg || 50))} bags${x.note ? ` · ${x.note}` : ''}`, end: `+${n0(+x.kg)} kg` };
+    // 3 Dec 2026: a house's water meter, and the production clerk's medicine
+    case 'meter': return { title: `Water meter · ${x.house ?? house(x.house_id)}`,
+      sub: [x.litres != null ? `${n0(+x.litres)} L drunk since the last reading` : x.new_meter ? 'New or reset meter: starts it again' : 'First reading: starts the meter', x.note ?? ''].filter(Boolean).join(' · '),
+      end: `${n0(+x.reading)} L` };
+    case 'cmed': return x.kind === 'give'
+      ? { title: `${x.medicine} given · ${x.house ?? house(x.house_id)}`, sub: [x.purpose, x.note].filter(Boolean).join(' · ') || 'By the production clerk', end: `${n0(+x.qty)} ${x.unit}` }
+      : { title: `${x.medicine} counted by the production clerk`, sub: `${Math.abs(+x.qty) < 0.001 ? 'Matched the record' : `${+x.qty > 0 ? '+' : '−'}${n0(Math.abs(+x.qty))} ${x.unit} against the record`}${x.note ? ` · ${x.note}` : ''}`,
+          end: `${n0(+x.counted)} ${x.unit}` };
     default: return { title: 'Record', sub: '', end: '' };
   }
 }

@@ -24,6 +24,10 @@ export interface Medicine { id: number; name: string; category: string; unit: st
 export interface RawMaterial { id: number; name: string; per_tonne: number; bag_kg: number; active: boolean; sort: number; stock: number }
 export interface Supply { id: number; name: string; category: string; unit: string; reorder: number; active: boolean; stock: number }
 /** Feed or medicine the store issued to a house, waiting for the production clerk to confirm. */
+/** Medicine with the production clerk: what reached him from the store, what he gave the houses, his count differences. */
+export interface ClerkMed { medicine_id: number; name: string; unit: string; category: string; received: number; waiting: number; given: number; adjust: number; stock: number; counted_on: string | null }
+/** The last reading of a house's water meter, in litres. */
+export interface Meter { house_id: string; id: number; d: string; recorded_at: string; reading: number; new_meter: boolean }
 export interface StorePending { kind: 'feed' | 'med'; id: number; d: string; recorded_at: string; house: string; house_id: string | null; what: string; qty: number; unit: string; by_name: string | null }
 export interface ScheduleItem { id: number; due: string; house: string; task: string; done: boolean }
 /** Everyone gets names and roles; only management also gets the account-security fields. */
@@ -82,11 +86,15 @@ export interface Dashboard {
   feed_left?: { house_id: string; kg: number }[];
   /** feed with the production clerk (2 Dec 2026): received from the store since feed eaten began, eaten by the houses, issued today, still to confirm */
   feed_pool?: { from: string; received: number; eaten: number; issued_today: number; waiting: number } | null;
+  /** 3 Dec 2026: medicine with the production clerk, each house's water meter, the last feed store count */
+  clerk_meds?: ClerkMed[];
+  meters?: Meter[];
+  feed_count?: { id: number; d: string; recorded_at: string; counted: number; diff: number; by_name: string | null } | null;
   notifications: Notice[];
 }
 
 export interface ActivityRow {
-  kind: 'collect' | 'mort' | 'feed' | 'water' | 'med' | 'xfer' | 'sale' | 'brk' | 'count' | 'issue' | 'money' | 'cash' | 'credit' | 'supply' | 'confirm' | 'raw' | 'mill' | 'flock' | 'eaten';
+  kind: 'collect' | 'mort' | 'feed' | 'water' | 'med' | 'xfer' | 'sale' | 'brk' | 'count' | 'issue' | 'money' | 'cash' | 'credit' | 'supply' | 'confirm' | 'raw' | 'mill' | 'flock' | 'eaten' | 'meter' | 'cmed';
   id: number; d: string; recorded_at: string; by_name: string | null; by_role: Role | null;
   location_id: string | null; voided: boolean; data: Record<string, any>;
 }

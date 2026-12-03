@@ -316,65 +316,184 @@ export function medForm(D: Dashboard, opts: { startNew?: boolean } = {}): FormSp
   };
 }
 
-export const mortForm = (D: Dashboard): FormSpec => ({
-  again: true,
-  title: 'Deaths',
-  fields: [
-    { type: 'select', id: 'house', label: 'House', options: houseOpts(D) },
-    { type: 'num', id: 'n', label: 'Birds', suffix: 'birds', def: 1 },
-    { type: 'select', id: 'cause', label: 'Cause', options: [['Unknown', 'Unknown'], ['Disease suspected', 'Disease suspected'], ['Weak / culled', 'Weak / culled'], ['Predator', 'Predator'], ['Injury', 'Injury'], ['Heat stress', 'Heat stress']] },
-    ...farmDateFields(D),
-  ],
-  onSubmit: async (v) => {
-    if (!(v.n > 0)) throw new Error('Enter the number of birds.');
-    const back = await farmOn(D, v, 'deaths', { house: v.house, birds: v.n, cause: v.cause });
-    if (back) return `${back} Hen count updated from that day.`;
-    await rpc('rpc_mortality', { p_house: v.house, p_birds: v.n, p_cause: v.cause }); return 'Mortality recorded. Hen count updated.'; },
-});
-
-/* ---------------- the farm store (inventory clerk) ---------------- */
-const houseIdOpts = (D: Dashboard): [string, string][] => [['', 'Choose a house'], ...houseOpts(D)];
-const store = (action: string, p: Record<string, unknown>) => rpc<{ id: number; stock: number; unit?: string; name?: string; created?: boolean }>('rpc_store', { p_action: action, p });
-
-/** Feed delivered to the store. Quantities only: the farm manager records any payment as an expense. */
-export function storeFeedInForm(D: Dashboard): FormSpec {
-  const f = feedInfo(D), kgBag = D.settings.bag_kg;
+/** Deaths (3 Dec 2026): one entry for a house, with the birds against each cause. */
+export const DEATH_CAUSES = ['Unknown', 'Disease suspected', 'Weak / culled', 'Predator', 'Injury', 'Heat stress'];
+export function mortForm(D: Dashboard): FormSpec {
+  const rows = (v: V) => DEATH_CAUSES.map((cause, i) => ({ cause, birds: Math.round(+v[`c${i}`] || 0) })).filter((r) => r.birds > 0);
   return {
     again: true,
-    title: 'Feed received',
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the bags as they come off the lorry. Payment is recorded by the farm manager.</p>,
+    title: 'Deaths',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Choose the house, then enter the birds that died against each cause. Leave the other causes empty.</p>,
     fields: [
-      { type: 'pair', fields: [{ type: 'num', id: 'bags', label: 'Bags received', suffix: 'bags' }, { type: 'num', id: 'kgbag', label: 'Bag size', suffix: 'kg', def: kgBag }] },
-      { type: 'text', id: 'note', label: 'Supplier or delivery note (optional)', placeholder: 'e.g. Unga Farm Care, note 4512' },
+      { type: 'select', id: 'house', label: 'House', options: houseOpts(D) },
+      { type: 'step', title: 'Birds that died, by cause', head: true, fields: DEATH_CAUSES.map((c, i): Field => ({ type: 'num', id: `c${i}`, label: c, suffix: 'birds' })) },
+      ...farmDateFields(D),
     ],
-    calc: (v) => <><Row l="In store now" r={`${n0(f.stockBags)} bags`} /><Row l="After this" r={`${n0(f.stockBags + (v.bags || 0) * (v.kgbag || kgBag) / kgBag)} bags`} /></>,
+    calc: (v) => { const r = rows(v), t = r.reduce((a, x) => a + x.birds, 0);
+      return t ? <Row l={`${D.houses.find((h) => h.id === v.house)?.name ?? 'House'}${onDay(D, v)}`} r={`${t} bird${t === 1 ? '' : 's'}: ${r.map((x) => `${x.birds} ${x.cause.toLowerCase()}`).join(', ')}`} /> : null; },
     onSubmit: async (v) => {
-      if (!(v.bags > 0)) throw new Error('Enter the bags received.');
-      await store('feed_in', { bags: v.bags, kg_per_bag: v.kgbag || kgBag, note: String(v.note ?? '').trim() || null });
-      return `${n0(v.bags)} bags received into the store.`;
+      const r = rows(v);
+      if (!r.length) throw new Error('Enter the birds that died against a cause.');
+      await rpc('rpc_deaths', { p_house: v.house, p_rows: r, p_date: dateArg(D, v) });
+      const t = r.reduce((a, x) => a + x.birds, 0);
+      return `${t} bird${t === 1 ? '' : 's'} recorded for ${D.houses.find((h) => h.id === v.house)?.name ?? 'the house'}${onDay(D, v)}. Hen count updated.`;
     },
   };
 }
 
-/** Feed issued to the production clerk, who feeds the houses (2 Dec 2026). The production clerk confirms what arrived. */
+/**
+ * Water meter (3 Dec 2026): each house has its own meter, read in litres. The litres drunk are
+ * the difference from the last reading; the first reading of a meter starts it.
+ */
+export function waterMeterForm(D: Dashboard, house?: string): FormSpec {
+  const last = (id: unknown) => (D.meters ?? []).find((m) => m.house_id === id);
+  const lower = (v: V) => { const m = last(v.house); return !!m && v.r !== '' && v.r != null && +v.r < m.reading && dayOf(D, v) >= m.d; };
+  return {
+    again: true,
+    title: 'Water meter',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Read each house's water meter in litres. The app works out the litres drunk since the last reading.</p>,
+    fields: [
+      { type: 'select', id: 'house', label: 'House', options: houseOpts(D), def: house },
+      { type: 'num', id: 'r', label: 'Meter reading', suffix: 'L' },
+      { type: 'group', show: lower, fields: [{ type: 'select', id: 'newm', label: 'The reading is lower than the last one. Is the meter new or reset?',
+        options: [['no', 'No, I will check the reading'], ['new', 'Yes, the meter is new or was reset']] }] },
+      ...farmDateFields(D),
+    ],
+    calc: (v) => {
+      const m = last(v.house), day = dayOf(D, v), t = tankInfo(D);
+      if (!m) return <Row l="First reading of this meter" r="It starts the meter. Water drunk is worked out from the next reading" />;
+      const prev = <Row l="Last reading" r={`${n0(m.reading)} L on ${dlabel(m.d)}`} />;
+      if (!(v.r > 0) || day < m.d) return prev;
+      if (v.r < m.reading) return <>{prev}{v.newm === 'new' ? <Row l="New or reset meter" r="This reading starts it again" /> : <Bad l="Lower than the last reading" r="Check the meter" />}</>;
+      const l = v.r - m.reading, counts = !!t && (day > t.readOn || day === D.today);
+      return <>{prev}<Row l="Drunk since the last reading" r={`${n0(l)} L`} />
+        {l === 0 && <Bad l="Nothing drunk since the last reading" r="Check the meter" />}
+        {t && counts && <Row l="Tank after this" r={`${n0(Math.max(0, t.litres - l))} L · ${pct(Math.max(0, t.litres - l) / t.cap, 0)}`} />}</>;
+    },
+    onSubmit: async (v) => {
+      if ((v.$empty as string[]).includes('r')) throw new Error('Enter the meter reading.');
+      if (v.r < 0) throw new Error('A meter reading cannot be below zero.');
+      const name = D.houses.find((h) => h.id === v.house)?.name ?? 'The house';
+      const r = await rpc<{ litres: number | null; started: boolean }>('rpc_water_meter',
+        { p_house: v.house, p_reading: v.r, p_new_meter: lower(v) && v.newm === 'new', p_note: null, p_date: dateArg(D, v) });
+      if (!r) return `${name} meter reading saved.`;
+      return r.started ? `${name} meter started at ${n0(v.r)} L${onDay(D, v)}. Water drunk is worked out from the next reading.`
+        : `${name}: ${n0(r.litres ?? 0)} L drunk since the last reading${onDay(D, v)}.`;
+    },
+  };
+}
+
+/* ---------------- the farm store (inventory clerk) ---------------- */
+const houseIdOpts = (D: Dashboard): [string, string][] => [['', 'Choose a house'], ...houseOpts(D)];
+const store = (action: string, p: Record<string, unknown>, day: string | null = null) =>
+  rpc<{ id: number; stock: number; unit?: string; name?: string; created?: boolean; counted?: number; difference?: number }>('rpc_store', { p_action: action, p, p_date: day });
+
+/* ---------------- bags of each size (3 Dec 2026) ---------------- */
+const LINES = 6;
+/** Lines of bags with the kg in each bag: the first line always, each next one once the line before has bags; plus loose kg. */
+function bagLineFields(o: { loose?: boolean; first?: string } = {}): Field[] {
+  const line = (i: number): Field => ({ type: 'pair', fields: [
+    { type: 'num', id: `b${i}`, label: i === 1 ? (o.first ?? 'Bags') : `More bags, another size (${i})`, suffix: 'bags' },
+    { type: 'num', id: `k${i}`, label: 'Kg in each of these bags', suffix: 'kg', hint: i === 1 ? 'The weight on the bag, for example 50 or 70.' : undefined }] });
+  const out: Field[] = [line(1)];
+  for (let i = 2; i <= LINES; i++) {
+    const n = i;
+    out.push({ type: 'group', show: (v) => Array.from({ length: n - 1 }, (_, j) => +v[`b${j + 1}`] > 0).every(Boolean), fields: [line(n)] });
+  }
+  if (o.loose) out.push({ type: 'num', id: 'loose', label: 'Plus loose feed, not in a full bag', suffix: 'kg' });
+  return out;
+}
+interface BagLines { lines: { bags: number; kg_per_bag: number }[]; loose_kg: number; kg: number; bags: number }
+function bagLinesOf(v: V): BagLines {
+  const lines: BagLines['lines'] = [];
+  for (let i = 1; i <= LINES; i++) { if (+v[`b${i}`] > 0) lines.push({ bags: +v[`b${i}`], kg_per_bag: +v[`k${i}`] || 0 }); else break; }
+  const loose = +v.loose || 0;
+  return { lines, loose_kg: loose, bags: lines.reduce((a, l) => a + l.bags, 0), kg: lines.reduce((a, l) => a + l.bags * l.kg_per_bag, 0) + loose };
+}
+function checkLines(L: BagLines) {
+  const bad = L.lines.findIndex((l) => !(l.kg_per_bag > 0) || l.kg_per_bag > 200);
+  if (bad >= 0) throw new Error(`Enter the kg in each bag on line ${bad + 1} (up to 200 kg).`);
+  if (L.loose_kg < 0) throw new Error('Loose feed cannot be below zero.');
+}
+const linesText = (L: BagLines) => [...L.lines.map((l) => `${n0(l.bags)} × ${n0(l.kg_per_bag)} kg`), ...(L.loose_kg ? [`${n0(L.loose_kg)} kg loose`] : [])].join(' + ');
+
+/** Feed delivered to the store, in bags of each size (3 Dec 2026). Quantities only: the farm manager records any payment as an expense. */
+export function storeFeedInForm(D: Dashboard): FormSpec {
+  const f = feedInfo(D);
+  return {
+    again: true,
+    title: 'Feed received',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the bags as they come off the lorry, with the kg on the bag. Bags of another size go on the next line. Payment is recorded by the farm manager.</p>,
+    fields: [
+      ...dateFields(D),
+      ...bagLineFields(),
+      { type: 'text', id: 'note', label: 'Supplier or delivery note (optional)', placeholder: 'e.g. Unga Farm Care, note 4512' },
+    ],
+    calc: (v) => { const L = bagLinesOf(v); return <>
+      {L.bags > 0 && <Row l="This delivery" r={`${linesText(L)} = ${n0(L.kg)} kg`} />}
+      <Row l="In the store after this" r={`${n0(f.stock + L.kg)} kg`} /></>; },
+    onSubmit: async (v) => {
+      const L = bagLinesOf(v);
+      if (!L.bags) throw new Error('Enter the bags received.');
+      checkLines(L);
+      await store('feed_in', { lines: L.lines, note: String(v.note ?? '').trim() || null }, dateArg(D, v));
+      return `${n0(L.bags)} bags (${n0(L.kg)} kg) received into the store${onDay(D, v)}.`;
+    },
+  };
+}
+
+/** Feed issued to the production clerk, who feeds the houses (2 Dec 2026), in bags of each size (3 Dec 2026). The production clerk confirms what arrived. */
 export function storeFeedIssueForm(D: Dashboard): FormSpec {
-  const f = feedInfo(D), kgBag = D.settings.bag_kg;
-  const kgOf = (v: V) => (v.bags || 0) * kgBag + (v.kg || 0);
+  const f = feedInfo(D);
   return {
     again: true,
     title: 'Issue feed to the production clerk',
     fields: [
-      { type: 'pair', fields: [{ type: 'num', id: 'bags', label: 'Bags', suffix: 'bags', step: 0.5 }, { type: 'num', id: 'kg', label: 'Plus loose', suffix: 'kg' }] },
+      ...dateFields(D),
+      ...bagLineFields({ loose: true }),
       { type: 'select', id: 'note', label: 'Feeding', options: [['Morning feed', 'Morning'], ['Afternoon feed', 'Afternoon'], ['Extra feed', 'Extra']] },
     ],
-    calc: (v) => { const left = f.stock - kgOf(v), b = band(left / f.target); return <>
-      <Row l="This issue" r={`${n0(kgOf(v))} kg`} />
-      <div><span>Left in the store</span><b style={{ color: `var(${b.color})` }}>{n0(left / kgBag)} bags · {pct(left / f.target, 0)} of the buffer</b></div>
+    calc: (v) => { const L = bagLinesOf(v), left = f.stock - L.kg, b = band(left / f.target); return <>
+      <Row l="This issue" r={L.kg ? `${linesText(L)} = ${n0(L.kg)} kg` : '0 kg'} />
+      <div><span>Left in the store</span><b style={{ color: `var(${b.color})` }}>{n0(left)} kg · {pct(left / f.target, 0)} of the buffer</b></div>
       <Row l="Next" r="The production clerk confirms what arrived" /></>; },
     onSubmit: async (v) => {
-      if (kgOf(v) <= 0) throw new Error('Enter the feed issued.');
-      await store('feed_issue', { kg: kgOf(v), note: v.note });
-      return `${n0(kgOf(v))} kg issued to the production clerk, who confirms it.`;
+      const L = bagLinesOf(v);
+      checkLines(L);
+      if (L.kg <= 0) throw new Error('Enter the feed issued.');
+      await store('feed_issue', { lines: L.lines, loose_kg: L.loose_kg, note: v.note }, dateArg(D, v));
+      return `${n0(L.kg)} kg issued to the production clerk${onDay(D, v)}, who confirms it.`;
+    },
+  };
+}
+
+/**
+ * The feed store counted, whenever the inventory clerk counts (3 Dec 2026): full bags of
+ * each size with the kg on the bag, and loose feed, as an outlet counts its eggs. The
+ * difference from the book is recorded, the book follows the count, and the farm manager sees it.
+ */
+export function feedCountForm(D: Dashboard): FormSpec {
+  const book = feedInfo(D).stock;
+  return {
+    title: 'Count the feed store',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the full bags of each size, with the kg on the bag, and weigh any loose feed. The difference from the book is recorded, the book follows the count, and the farm manager can see it.</p>,
+    fields: [
+      ...dateFields(D),
+      ...bagLineFields({ loose: true, first: 'Full bags' }),
+      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. two bags torn, weighed the loose feed' },
+    ],
+    calc: (v) => { const L = bagLinesOf(v), d = L.kg - book; return <>
+      <Row l="Counted" r={L.kg ? `${linesText(L)} = ${n0(L.kg)} kg` : '0 kg'} />
+      <Row l="The book says" r={`${n0(book)} kg`} />
+      {Math.abs(d) < 1 ? <Ok>Matches the book</Ok> : <Bad l="Difference" r={`${d > 0 ? '+' : ''}${n0(d)} kg`} />}</>; },
+    onSubmit: async (v) => {
+      const L = bagLinesOf(v);
+      checkLines(L);
+      if (!L.lines.length && (v.$empty as string[]).includes('loose')) throw new Error('Enter what you counted. If the store is empty, enter 0 for loose feed.');
+      const r = await store('feed_count', { lines: L.lines, loose_kg: L.loose_kg, note: String(v.note ?? '').trim() || null }, dateArg(D, v));
+      const d = +(r.difference ?? 0);
+      return Math.abs(d) < 1 ? `Feed store counted${onDay(D, v)}: ${n0(L.kg)} kg. It matches the book.`
+        : `Feed store counted${onDay(D, v)}: ${n0(L.kg)} kg, ${n0(Math.abs(d))} kg ${d < 0 ? 'less' : 'more'} than the book. The farm manager can see it.`;
     },
   };
 }
@@ -397,10 +516,12 @@ export function storeMedInForm(D: Dashboard, opts: { startNew?: boolean } = {}):
         { type: 'num', id: 'reorder', label: 'Warn when stock falls to', hint: 'Optional.' },
       ] },
       { type: 'text', id: 'note', label: 'Supplier or note (optional)' },
+      ...dateFields(D),
     ],
     onSubmit: async (v) => {
       const note = String(v.note ?? '').trim() || null;
       if (isNew(v)) {
+        if (dateArg(D, v)) throw new Error('Add a new item with today\'s date, then enter the earlier day.');
         if (!String(v.name ?? '').trim()) throw new Error('Enter the name of the medicine or vaccine.');
         if (!String(v.unit ?? '').trim()) throw new Error('Enter what it is counted in, e.g. doses, ml, g or sachets.');
         if (!(v.nqty > 0)) throw new Error('Enter the quantity received.');
@@ -408,31 +529,98 @@ export function storeMedInForm(D: Dashboard, opts: { startNew?: boolean } = {}):
         return `${r.name} in the store: ${n0(r.stock)} ${r.unit}.`;
       }
       if (!(v.qty > 0)) throw new Error('Enter the quantity received.');
-      const r = await store('med_in', { medicine: Number(v.med), qty: v.qty, note });
-      return `${r.name}: ${n0(r.stock)} ${r.unit} in the store.`;
+      const r = await store('med_in', { medicine: Number(v.med), qty: v.qty, note }, dateArg(D, v));
+      return `${r.name}: ${n0(r.stock)} ${r.unit} in the store${onDay(D, v)}.`;
     },
   };
 }
 
-/** Medicine issued to a house. The production clerk confirms what the house received. */
+/** Medicine issued to the production clerk (3 Dec 2026), who confirms what arrived and gives it to the houses. */
 export function storeMedIssueForm(D: Dashboard): FormSpec {
   const active = D.medicines.filter((m) => m.active && m.stock > 0).sort((a, b) => a.name.localeCompare(b.name));
   return {
     again: true,
-    title: 'Issue medicine to a house',
+    title: 'Issue medicine to the production clerk',
     fields: [
+      ...dateFields(D),
       { type: 'select', id: 'med', label: 'Item', options: [['', 'Choose an item'], ...active.map((m): [string, string] => [String(m.id), `${m.name} (${n0(m.stock)} ${m.unit} in store)`])] },
-      { type: 'select', id: 'house', label: 'House', options: houseIdOpts(D) },
       { type: 'num', id: 'qty', label: 'Quantity issued' },
-      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. booster dose, vet name' },
+      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. for House B, booster dose, vet name' },
     ],
-    calc: (v) => { const m = D.medicines.find((x) => String(x.id) === v.med); return m ? <Row l="Left in the store" r={`${n0(m.stock - (v.qty || 0))} ${m.unit}`} /> : null; },
+    calc: (v) => { const m = D.medicines.find((x) => String(x.id) === v.med); return m ? <>
+      <Row l="Left in the store" r={`${n0(m.stock - (v.qty || 0))} ${m.unit}`} />
+      <Row l="Next" r="The production clerk confirms what arrived and records what each house is given" /></> : null; },
     onSubmit: async (v) => {
       if (!v.med) throw new Error('Choose the item.');
-      if (!v.house) throw new Error('Choose the house.');
       if (!(v.qty > 0)) throw new Error('Enter the quantity issued.');
-      const r = await store('med_issue', { medicine: Number(v.med), house: v.house, qty: v.qty, note: String(v.note ?? '').trim() || null });
-      return `Issued. ${n0(r.stock)} ${r.unit} left. The production clerk confirms it.`;
+      const r = await store('med_issue', { medicine: Number(v.med), qty: v.qty, note: String(v.note ?? '').trim() || null }, dateArg(D, v));
+      return `Issued to the production clerk${onDay(D, v)}. ${n0(r.stock)} ${r.unit} left in the store.`;
+    },
+  };
+}
+
+/** What the production clerk has of each medicine from the store (3 Dec 2026). */
+const clerkHas = (D: Dashboard, id: unknown) => (D.clerk_meds ?? []).find((m) => String(m.medicine_id) === String(id));
+
+/** The production clerk gives medicine to a house, from what the store issued him (3 Dec 2026). */
+export function clerkMedGiveForm(D: Dashboard, pick?: number): FormSpec {
+  const have = (D.clerk_meds ?? []).filter((m) => m.stock > 0);
+  const others = D.medicines.filter((m) => m.active && !have.some((h) => h.medicine_id === m.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    again: true,
+    title: 'Medicine given to a house',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>What you gave the birds in a house, from the medicine the store issued you.</p>,
+    fields: [
+      ...farmDateFields(D),
+      { type: 'select', id: 'med', label: 'Medicine', def: pick ? String(pick) : '', options: [['', 'Choose a medicine'],
+        ...have.map((m): [string, string] => [String(m.medicine_id), `${m.name} (${n0(m.stock)} ${m.unit} with you)`]),
+        ...others.map((m): [string, string] => [String(m.id), `${m.name} (none with you on record)`])] },
+      { type: 'select', id: 'house', label: 'House', options: houseIdOpts(D) },
+      { type: 'num', id: 'qty', label: 'Quantity given' },
+      { type: 'text', id: 'purpose', label: 'What for (optional)', placeholder: 'e.g. Newcastle booster, coughing' },
+    ],
+    calc: (v) => {
+      const m = D.medicines.find((x) => String(x.id) === v.med); if (!m) return null;
+      const h = clerkHas(D, v.med), left = (h?.stock ?? 0) - (v.qty || 0);
+      return <><Row l="With you before this" r={`${n0(h?.stock ?? 0)} ${m.unit}`} />
+        {left < 0 ? <Bad l="More than you have on record" r="The farm manager can see it" /> : <Row l="Left with you" r={`${n0(left)} ${m.unit}`} />}</>;
+    },
+    onSubmit: async (v) => {
+      if (!v.med) throw new Error('Choose the medicine.');
+      if (!v.house) throw new Error('Choose the house.');
+      if (!(v.qty > 0)) throw new Error('Enter the quantity given.');
+      const r = await rpc<{ name: string; unit: string; left: number }>('rpc_clerk_med', { p_action: 'give',
+        p: { medicine: Number(v.med), house: v.house, qty: v.qty, purpose: String(v.purpose ?? '').trim() || null }, p_date: dateArg(D, v) });
+      const h = D.houses.find((x) => x.id === v.house)?.name ?? 'the house';
+      return r ? `${r.name} given to ${h}${onDay(D, v)}. ${n0(Math.max(0, r.left))} ${r.unit} left with you.` : `Saved for ${h}.`;
+    },
+  };
+}
+
+/** The production clerk counts the medicine he has (3 Dec 2026); the difference from the record is kept and the farm manager sees it. */
+export function clerkMedCountForm(D: Dashboard): FormSpec {
+  const list = [...(D.clerk_meds ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const id = (m: { medicine_id: number }) => `m${m.medicine_id}`;
+  const counted = (v: V) => list.filter((m) => !(v.$empty as string[]).includes(id(m)));
+  return {
+    title: 'Count your medicine',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count what you have of each medicine from the store. Leave one empty if you did not count it; enter 0 if none is left. The farm manager can see any difference from the record.</p>,
+    fields: [
+      ...farmDateFields(D),
+      ...(list.length ? [{ type: 'step', title: 'What you have now', fields: list.map((m): Field => ({ type: 'num', id: id(m), label: m.name, suffix: m.unit })) } as Field]
+        : [{ type: 'note', text: <div><span>Nothing from the store is with the production clerk yet.</span></div> } as Field]),
+      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. one bottle broken' },
+    ],
+    calc: (v) => <>{counted(v).map((m) => { const d = (v[id(m)] || 0) - m.stock;
+      return Math.abs(d) < 0.001 ? <Ok key={m.medicine_id}>{m.name} matches ({n0(m.stock)} {m.unit})</Ok>
+        : <Bad key={m.medicine_id} l={`${m.name}: on record ${n0(m.stock)} ${m.unit}`} r={`${d > 0 ? '+' : ''}${n0(d)} ${m.unit}`} />; })}</>,
+    onSubmit: async (v) => {
+      const rows = counted(v).map((m) => ({ medicine: m.medicine_id, counted: v[id(m)] || 0 }));
+      if (!rows.length) throw new Error('Enter what you counted of at least one medicine.');
+      if (rows.some((r) => r.counted < 0)) throw new Error('A count cannot be below zero.');
+      const r = await rpc<{ differ: number }>('rpc_clerk_med', { p_action: 'count', p: { rows, note: String(v.note ?? '').trim() || null }, p_date: dateArg(D, v) });
+      return r && r.differ ? `Counted${onDay(D, v)}. ${r.differ} medicine${r.differ === 1 ? '' : 's'} differ from the record. The farm manager can see it.`
+        : `Counted${onDay(D, v)}. It matches the record.`;
     },
   };
 }
@@ -455,9 +643,11 @@ export function supplyInForm(D: Dashboard, pick?: Supply): FormSpec {
       ] },
       { type: 'num', id: 'qty', label: 'Quantity received' },
       { type: 'text', id: 'note', label: 'Supplier or note (optional)' },
+      ...dateFields(D),
     ],
     onSubmit: async (v) => {
       if (!(v.qty > 0)) throw new Error('Enter the quantity received.');
+      if (isNew(v) && dateArg(D, v)) throw new Error('Add a new item with today\'s date, then enter the earlier day.');
       const note = String(v.note ?? '').trim() || null;
       if (isNew(v)) {
         if (!String(v.name ?? '').trim()) throw new Error('Enter the name of the item.');
@@ -465,8 +655,8 @@ export function supplyInForm(D: Dashboard, pick?: Supply): FormSpec {
         const r = await store('supply_new', { name: v.name, category: v.cat, unit: v.unit, reorder: v.reorder || 0, qty: v.qty, note });
         return `${r.name}: ${n0(r.stock)} ${r.unit} in the store.`;
       }
-      const r = await store('supply_in', { supply: Number(v.item), qty: v.qty, note });
-      return `Received. ${n0(r.stock)} ${r.unit} in the store.`;
+      const r = await store('supply_in', { supply: Number(v.item), qty: v.qty, note }, dateArg(D, v));
+      return `Received${onDay(D, v)}. ${n0(r.stock)} ${r.unit} in the store.`;
     },
   };
 }
@@ -484,6 +674,7 @@ export function supplyOutForm(D: Dashboard, pick?: Supply): FormSpec {
       { type: 'select', id: 'to', label: 'Issued to', options: where },
       { type: 'group', show: (v) => v.to === NEW, fields: [{ type: 'text', id: 'other', label: 'What for', placeholder: 'e.g. repairs to House B roof' }] },
       { type: 'text', id: 'note', label: 'Note (optional)' },
+      ...dateFields(D),
     ],
     calc: (v) => { const x = list.find((s) => String(s.id) === v.item); return x ? <Row l="Left in the store" r={`${n0(x.stock - (v.qty || 0))} ${x.unit}`} /> : null; },
     onSubmit: async (v) => {
@@ -491,8 +682,8 @@ export function supplyOutForm(D: Dashboard, pick?: Supply): FormSpec {
       if (!(v.qty > 0)) throw new Error('Enter the quantity issued.');
       const purpose = v.to === NEW ? String(v.other ?? '').trim() : String(v.to ?? '');
       if (!purpose) throw new Error('Say what it was issued for.');
-      const r = await store('supply_out', { supply: Number(v.item), qty: v.qty, purpose, note: String(v.note ?? '').trim() || null });
-      return `Issued. ${n0(r.stock)} ${r.unit} left.`;
+      const r = await store('supply_out', { supply: Number(v.item), qty: v.qty, purpose, note: String(v.note ?? '').trim() || null }, dateArg(D, v));
+      return `Issued${onDay(D, v)}. ${n0(r.stock)} ${r.unit} left.`;
     },
   };
 }
@@ -600,6 +791,35 @@ export function rawCountForm(D: Dashboard, m?: RawMaterial): FormSpec {
   };
 }
 
+/** Every raw material counted on one form (3 Dec 2026). The difference from the book is recorded for each, and the farm manager sees it. */
+export function rawCountAllForm(D: Dashboard): FormSpec {
+  const mats = (D.raw ?? []).filter((m) => m.active).sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const kgOf = (v: V, m: RawMaterial) => (v[`rb${m.id}`] || 0) * m.bag_kg + (v[`rk${m.id}`] || 0);
+  const counted = (v: V) => mats.filter((m) => !((v.$empty as string[] | undefined)?.includes(`rb${m.id}`) && (v.$empty as string[] | undefined)?.includes(`rk${m.id}`)));
+  const skipped = (v: V) => mats.filter((m) => !counted(v).includes(m));
+  return {
+    title: 'Count the raw material store',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>For each material, count the full bags and weigh any loose material. Leave a material empty if you did not count it; enter 0 if there is none. The app records the difference from its book.</p>,
+    fields: [
+      ...dateFields(D),
+      ...mats.map((m): Field => ({ type: 'step', title: m.name, head: true, fields: [{ type: 'pair', fields: [
+        { type: 'num', id: `rb${m.id}`, label: `Full bags of ${n0(m.bag_kg)} kg`, suffix: 'bags' }, { type: 'num', id: `rk${m.id}`, label: 'Plus loose', suffix: 'kg' }] }] })),
+      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. two bags of maize torn, rats' },
+    ],
+    calc: (v) => <>{counted(v).map((m) => { const kg = kgOf(v, m), d = kg - m.stock;
+      return Math.abs(d) < 0.5 ? <Ok key={m.id}>{m.name}: {n0(kg)} kg, matches the book</Ok> : <Bad key={m.id} l={`${m.name}: ${n0(kg)} kg, the book says ${n0(m.stock)}`} r={`${d > 0 ? '+' : ''}${n0(d)} kg`} />; })}
+      {skipped(v).length > 0 && <Row l="Not counted" r={skipped(v).map((m) => m.name).join(', ')} />}</>,
+    onSubmit: async (v) => {
+      const rows = counted(v).map((m) => ({ material: m.id, counted_kg: Math.round(kgOf(v, m) * 100) / 100 }));
+      if (!rows.length) throw new Error('Enter what you counted of at least one material.');
+      if (rows.some((r) => r.counted_kg < 0)) throw new Error('A count cannot be below zero.');
+      const r = await rpc<{ differ: number }>('rpc_raw_count', { p_rows: rows, p_note: String(v.note ?? '').trim() || null, p_date: dateArg(D, v) });
+      const n = `${rows.length} material${rows.length === 1 ? '' : 's'} counted${onDay(D, v)}`;
+      return r && r.differ ? `${n}. ${r.differ} differ${r.differ === 1 ? 's' : ''} from the book. The farm manager can see it.` : `${n}. ${r ? 'All match the book.' : ''}`.trim();
+    },
+  };
+}
+
 /** The raw material list and the recipe (kg per tonne), saved together; the materials in use must add up to 1,000 kg. */
 export function recipeForm(D: Dashboard): FormSpec {
   const mats = [...(D.raw ?? [])].sort((a, b) => a.sort - b.sort || a.id - b.id);
@@ -657,6 +877,8 @@ export function confirmIssueForm(_D: Dashboard, x: StorePending): FormSpec {
 /** Send eggs to another location. For the van: "Deliver eggs", and `leftover` fills in everything still on board. */
 export function dispatchForm(D: Dashboard, from: string, opts: { leftover?: boolean } = {}): FormSpec {
   const st = stockNow(D, from), van = isVan(D, from);
+  // the production clerk and the farm manager send to several places in one entry (3 Dec 2026)
+  if (!van && !opts.leftover && (D.me.role === 'clerk' || D.me.role === 'manager')) return sendManyForm(D, from);
   const dests = D.locations.filter((l) => l.id !== from);
   const name = (id: unknown) => dests.find((l) => l.id === id)?.name ?? '';
   return {
@@ -686,6 +908,42 @@ export function dispatchForm(D: Dashboard, from: string, opts: { leftover?: bool
       if (!tot(q)) throw new Error('Enter the eggs you are sending.');
       await rpc('rpc_dispatch_many', { p_from: from, p_items: [{ to: v.to, n: q.n, b: q.b, c: q.c, j: q.j }], p_note: String(v.note ?? '').trim() || null });
       return `${eggs(tot(q))} ${van ? 'delivered' : 'issued'} to ${name(v.to)}. They confirm the count on arrival.`;
+    },
+  };
+}
+
+/** Send eggs to several places in one entry (3 Dec 2026): each place has its own normal, cracked and jumbo. The farm manager can enter a skipped day. */
+export function sendManyForm(D: Dashboard, from: string): FormSpec {
+  const st = stockNow(D, from), dests = D.locations.filter((l) => l.id !== from);
+  const all = (v: V) => dests.map((l) => ({ l, q: gradesOf(v, `s_${l.id}_`) })).filter((x) => tot(x.q) > 0);
+  const sum = (v: V) => all(v).reduce((a, x) => ({ n: a.n + x.q.n, b: a.b + x.q.b, c: a.c + x.q.c, j: a.j + x.q.j }), { n: 0, b: 0, c: 0, j: 0 });
+  return {
+    again: true,
+    title: 'Send eggs',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Send eggs from {locName(D, from)} to one place or several in one go. Enter the eggs for each place and leave the others empty. Each place confirms the count when the eggs arrive.</p>,
+    fields: [
+      ...dateFields(D, 'Leave as today, or choose a skipped day (up to 62 days back).'),
+      { type: 'note', text: <div><span>In stock at {locName(D, from)}</span><b>{mix(st)}</b></div> },
+      ...dests.map((l): Field => ({ type: 'step', title: `To ${l.name}`, head: true, fields: gradeFields(`s_${l.id}_`) })),
+      { type: 'text', id: 'note', label: 'Note (optional)', placeholder: 'e.g. vehicle or who is carrying them' },
+    ],
+    submit: 'Send eggs',
+    calc: (v) => {
+      const list = all(v), t = sum(v), today = dayOf(D, v) === D.today;
+      if (!list.length) return <div><span className="muted">Enter the eggs for each place you are sending to</span></div>;
+      const o = today ? over(t, st) : null;
+      return <>{list.map((x) => <Row key={x.l.id} l={`To ${x.l.name}`} r={mix(x.q)} />)}
+        {list.length > 1 && <Row l="In all" r={mix(t)} />}
+        {o ? <Bad l={o} r="Check" /> : today ? <Row l="Left after" r={mix({ n: st.n - t.n, b: st.b - t.b, c: st.c - t.c, j: st.j - t.j })} /> : null}</>;
+    },
+    onSubmit: async (v) => {
+      const list = all(v);
+      if (!list.length) throw new Error('Enter the eggs you are sending.');
+      const items = list.map((x) => ({ to: x.l.id, n: x.q.n, b: x.q.b, c: x.q.c, j: x.q.j }));
+      const note = String(v.note ?? '').trim() || null, day = dateArg(D, v);
+      if (day) await rpc('rpc_send_eggs', { p_from: from, p_items: items, p_note: note, p_date: day });
+      else await rpc('rpc_dispatch_many', { p_from: from, p_items: items, p_note: note });
+      return `${eggs(tot(sum(v)))} sent to ${list.map((x) => x.l.name).join(', ')}${onDay(D, v)}. ${list.length > 1 ? 'Each place confirms' : 'They confirm'} the count on arrival.`;
     },
   };
 }
@@ -1073,8 +1331,15 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
       ...(x.kind === 'move' ? [{ type: 'num', id: 'fee', label: 'Charges', suffix: 'KES', def: +x.fee || 0 } as Field] : [])];
       build = (v) => ({ amount: v.amount, ...(x.kind === 'move' ? { fee: v.fee } : {}) }); break;
     // the farm store (2 Dec 2026)
-    case 'feed': fields = [{ type: 'num', id: 'kg', label: x.kind === 'in' ? 'Feed received' : x.kind === 'use' ? 'Feed issued' : 'Adjustment (below zero takes feed off the book)', suffix: 'kg', def: +x.kg }];
-      build = (v) => ({ kg: v.kg }); break;
+    case 'feed': fields = x.kind === 'adjust' && x.counted != null ? [{ type: 'num', id: 'counted', label: 'Counted in the store', suffix: 'kg', def: +x.counted }]
+      : [{ type: 'num', id: 'kg', label: x.kind === 'in' ? 'Feed received' : x.kind === 'use' ? 'Feed issued' : 'Adjustment (below zero takes feed off the book)', suffix: 'kg', def: +x.kg }];
+      build = (v) => (x.kind === 'adjust' && x.counted != null ? { counted: v.counted } : { kg: v.kg }); break;
+    // 3 Dec 2026: a water meter reading, and the production clerk's medicine
+    case 'meter': fields = [{ type: 'num', id: 'reading', label: 'Meter reading', suffix: 'L', def: +x.reading }];
+      build = (v) => ({ reading: v.reading }); break;
+    case 'cmed': fields = x.kind === 'count' ? [{ type: 'num', id: 'counted', label: 'Counted', suffix: x.unit ?? '', def: +x.counted }]
+      : [{ type: 'select', id: 'house', label: 'House', options: houseOpts(D), def: x.house_id }, { type: 'num', id: 'qty', label: 'Given', suffix: x.unit ?? '', def: +x.qty }];
+      build = (v) => (x.kind === 'count' ? { counted: v.counted } : { qty: v.qty, house: v.house }); break;
     case 'med': fields = [{ type: 'num', id: 'qty', label: x.kind === 'in' ? 'Received' : x.kind === 'use' ? 'Issued' : 'Adjustment', suffix: x.unit ?? '', def: +x.qty }];
       build = (v) => ({ qty: v.qty }); break;
     case 'supply': fields = [{ type: 'num', id: 'qty', label: x.kind === 'in' ? 'Received' : 'Issued', suffix: x.unit ?? '', def: +x.qty }];

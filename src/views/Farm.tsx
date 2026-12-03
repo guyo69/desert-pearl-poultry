@@ -4,8 +4,8 @@ import { rpc } from '../lib/api';
 import { addDays, daysBetween, dlabel, eggs, n0, pct, range } from '../lib/format';
 import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
 import {
-  collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
-  storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm,
+  clerkMedCountForm, clerkMedGiveForm, collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedCountForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
+  storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm, waterMeterForm,
 } from '../forms/forms';
 import type { Dashboard } from '../lib/types';
 import { Icon } from '../ui/icons';
@@ -22,18 +22,20 @@ export function ClerkHome({ D, version, go }: ViewProps) {
   const ui = useUI(), farm = stockNow(D, 'FARM');
   if (!D.houses.some((h) => h.birds_at_start > 0)) return <div className="banner warn"><div><b>No hens set up yet</b><p>Place each house's flock under Flock health, Houses and flocks.</p></div><button className="btn" onClick={() => ui.openForm(flockForm(D))}>New flock</button></div>;
   return <>
-    <ClerkSteps D={D} />
+    {D.me.role === 'clerk' ? <ClerkSteps D={D} /> : <ForThem who="the production clerk" />}
     <StorePending D={D} />
     <FeedCard D={D} />
     <div className="tiles">
       <Tile icon="egg" label="Egg collection" work="make" onClick={() => ui.openForm(collectForm(D))} />
       <Tile icon="list" label="Daily house sheet" work="sheet" onClick={() => ui.openForm(houseDayForm(D))} />
-      <Tile icon="drop" label="Water drunk" work="check" onClick={() => ui.openForm(waterIntakeForm(D))} />
+      <Tile icon="drop" label="Water meter" work="check" onClick={() => ui.openForm(waterMeterForm(D))} />
       <Tile icon="tank" label="Tank level" work="check" onClick={() => ui.openForm(tankForm(D))} />
       <Tile icon="scoop" label="Feed eaten" work="check" onClick={() => ui.openForm(feedEatenForm(D))} />
       <Tile icon="bird" label="Deaths" work="loss" onClick={() => ui.openForm(mortForm(D))} />
+      <Tile icon="syringe" label="Medicine given" work="out" onClick={() => ui.openForm(clerkMedGiveForm(D))} />
       <Tile icon="truck" label="Send eggs" work="out" onClick={() => ui.openForm(dispatchForm(D, 'FARM'))} />
     </div>
+    <ClerkMeds D={D} />
     {D.locations.some((l) => l.id === 'FARM') && <Card title="Farm counter" aside={<button className="lnk" onClick={() => go('psales')}>Sales</button>}>
       <div className="tiles" style={{ margin: 0 }}>
         <Tile icon="receipt" label="Record sale" work="sell" onClick={() => ui.openForm(saleForm(D, 'FARM'))} />
@@ -79,10 +81,13 @@ export function StorePending({ D }: { D: Dashboard }) {
 /** Feed buttons by role: the store receives and issues; the farm manager can also record use directly. */
 function feedActions(D: Dashboard, ui: ReturnType<typeof useUI>) {
   const mill = (D.raw ?? []).length > 0 && canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(millForm(D))}><Icon name="pulse" />Feed milled</button> : null;
-  if (D.me.role === 'store') return <><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to a house</button>{mill}
-    <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button></>;
-  if (D.me.role === 'manager') return <><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to a house</button>
-    <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button>
+  if (D.me.role === 'store') return <><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to the production clerk</button>{mill}
+    <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button>
+    <button className="btn sm alt" onClick={() => ui.openForm(feedCountForm(D))}><Icon name="count" />Count the feed store</button></>;
+  if (D.me.role === 'manager') return <><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to the production clerk</button>
+    <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button>
+    <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="wallet" />Feed bought and paid</button>
+    <button className="btn sm alt" onClick={() => ui.openForm(feedCountForm(D))}><Icon name="count" />Count the feed store</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedUseForm(D))}><Icon name="list" />Feed used (no confirm)</button>{mill}</>;
   if (D.me.role === 'clerk') return <button className="btn sm" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>;
@@ -132,8 +137,10 @@ export function Water({ D, version }: ViewProps) {
   const ratio = waterFeedRatio(D, range(addDays(D.today, -7), y));
   const t = tankInfo(D);
   return <>
-    {canEnter(D) && <div className="row-btns"><button className="btn" onClick={() => ui.openForm(waterIntakeForm(D))}><Icon name="drop" />Water drunk</button>
-      <button className="btn alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button></div>}
+    {canEnter(D) && <div className="row-btns"><button className="btn" onClick={() => ui.openForm(waterMeterForm(D))}><Icon name="drop" />Water meter</button>
+      <button className="btn alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button>
+      {D.me.role === 'manager' && <button className="btn alt" onClick={() => ui.openForm(waterIntakeForm(D))}><Icon name="drop" />Litres drunk, no meter</button>}</div>}
+    <Meters D={D} />
     <div className="grid2">
       <TankCard D={D} />
       <Card title="Drinking by house" aside={<span className="muted">yesterday vs 7-day average</span>}><div className="list">{D.houses.map((h, i) => {
@@ -148,7 +155,7 @@ export function Water({ D, version }: ViewProps) {
       <WaterChart D={D} />
       <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Laying hens normally drink about {s.water_ratio_min}–{s.water_ratio_max} litres for every kg of feed, more in hot weather. A drop of {s.water_drop_pct}% or more below the usual level raises an alert: it often shows a blocked line or sick birds a day before egg numbers fall.</p></Card>
     {t && D.tank_daily.length > 1 && <Card title="Tank level"><TankChart D={D} /></Card>}
-    <Card title="Water records"><RecordList D={D} version={version} kinds={['water']} canVoid={false} limit={20} /></Card>
+    <Card title="Water records"><RecordList D={D} version={version} kinds={['meter', 'water']} canVoid={false} limit={20} /></Card>
   </>;
 }
 
@@ -164,6 +171,7 @@ export function Health({ D }: ViewProps) {
           <td><span className={`chip ${lay < h.expected_lay - 0.04 ? 'sev-orange' : 'sev-ok'}`}>{pct(lay)}</span></td><td>{pct(h.expected_lay, 0)}</td>
           <td>{Number.isFinite(wpb) && wpb > 0 ? `${n0(wpb)} ml` : '–'}</td><td>{deaths(D, M, h.id)}</td></tr>; })}</tbody></table></div></Card>
     <HousesFlocks D={D} />
+    <ClerkMeds D={D} always />
     <MedicineStore D={D} mgmt={mgmt} />
     <Card title="Vaccination & treatment schedule" aside={mgmt ? <button className="lnk" onClick={() => ui.openForm(scheduleForm(D))}>Add task</button> : undefined}>
       {D.schedule.length ? <div>{D.schedule.map((e) => { const n = daysBetween(D.today, e.due);
@@ -175,10 +183,12 @@ export function Health({ D }: ViewProps) {
 }
 
 const REC_KINDS: [string, string][] = [['all', 'All'], ['collect', 'Eggs'], ['feed', 'Feed'], ['water', 'Water'], ['med', 'Medicine'], ['confirm', 'From the store'], ['mort', 'Deaths'], ['xfer', 'Sent']];
+/** Water meter readings show with water, and the production clerk's medicine with medicine (3 Dec 2026). */
+const REC_ALSO: Record<string, string[]> = { water: ['water', 'meter'], med: ['med', 'cmed'] };
 export function Records({ D, version }: ViewProps) {
   const [k, setK] = useState('all');
   return <Card title="Farm records" aside={<Seg value={k} options={REC_KINDS} onChange={setK} />}>
-    <RecordList D={D} version={version} loc={k === 'all' || k === 'xfer' ? 'FARM' : null} kinds={k === 'all' ? ['collect', 'feed', 'water', 'med', 'confirm', 'mort', 'xfer'] : [k]}
+    <RecordList D={D} version={version} loc={k === 'all' || k === 'xfer' ? 'FARM' : null} kinds={k === 'all' ? ['collect', 'feed', 'water', 'meter', 'med', 'cmed', 'confirm', 'mort', 'xfer'] : REC_ALSO[k] ?? [k]}
       canVoid={false} limit={k === 'all' ? 60 : 30} /></Card>;
 }
 
@@ -189,7 +199,7 @@ export function MedicineStore({ D, mgmt }: { D: ViewProps['D']; mgmt: boolean })
   const retired = D.medicines.filter((m) => !m.active).length;
   const groups = [...new Set(list.map((m) => m.category))].sort((a, b) => a.localeCompare(b));
   return <Card title="Medicine & vaccine store" aside={<div className="row-btns">
-      {(D.me.role === 'store' || D.me.role === 'manager') && <button className="lnk" onClick={() => ui.openForm(storeMedIssueForm(D))}>Issue to a house</button>}
+      {(D.me.role === 'store' || D.me.role === 'manager') && <button className="lnk" onClick={() => ui.openForm(storeMedIssueForm(D))}>Issue to the production clerk</button>}
       {(D.me.role === 'store' || D.me.role === 'manager') && <button className="lnk" onClick={() => ui.openForm(storeMedInForm(D))}>Received</button>}
       {D.me.role === 'manager' && <button className="lnk" onClick={() => ui.openForm(medForm(D))}>Use (no confirm)</button>}
       {mgmt && <button className="lnk" onClick={() => ui.openForm(medicineForm(D))}>Add item</button>}</div>}>
@@ -203,5 +213,49 @@ export function MedicineStore({ D, mgmt }: { D: ViewProps['D']; mgmt: boolean })
           <div className="end">{n0(m.stock)} {m.unit}{low && <small style={{ color: 'var(--f-low)' }}>Low</small>}{mgmt && <div><button className="act" onClick={() => ui.openForm(medicineForm(D, m))}>Edit</button></div>}</div></div>; })}</div>
     </div>) : <Empty icon="syringe">No medicines yet. The inventory clerk adds each item with Medicine received when its first delivery arrives.</Empty>}
     {mgmt && retired > 0 && <button className="lnk" style={{ marginTop: 8 }} onClick={() => setShowOld(!showOld)}>{showOld ? 'Hide items not in use' : `Show ${retired} item${retired === 1 ? '' : 's'} not in use`}</button>}
+  </Card>;
+}
+
+/** On the farm manager's copy of a field person's screen (3 Dec 2026): every form here takes a date for a skipped day. */
+export function ForThem({ who }: { who: string }) {
+  return <div className="banner"><div><b>Entering for {who}</b><p>The same forms {who} uses. Each one has a date, so you can fill in any day up to 62 days back. Your entries show under your name in the activity log.</p></div></div>;
+}
+
+/**
+ * Medicine with the production clerk (3 Dec 2026): what reached him from the store (confirmed, or
+ * issued and still to confirm), what he gave the houses, and what he has now. Count differences show
+ * to the owner and farm manager.
+ */
+export function ClerkMeds({ D, always }: { D: Dashboard; always?: boolean }) {
+  const ui = useUI(), list = D.clerk_meds ?? [], mgmt = D.me.role === 'owner' || D.me.role === 'manager';
+  const can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
+  if (!list.length && !always) return null;
+  return <Card title="Medicine with the production clerk" aside={can ? <div className="row-btns">
+      <button className="lnk" onClick={() => ui.openForm(clerkMedGiveForm(D))}>Given to a house</button>
+      {list.length > 0 && <button className="lnk" onClick={() => ui.openForm(clerkMedCountForm(D))}>Count</button>}</div> : undefined}>
+    {list.length ? <div className="list">{list.map((m) => <div className="li" key={m.medicine_id}>
+      <span className="av" style={{ background: `var(${m.stock < 0 ? '--f-low' : '--l-rayan'})` }}><Icon name="syringe" /></span>
+      <div className="mid"><b>{m.name}</b>
+        <small>From the store {n0(+m.received)} {m.unit}{+m.waiting ? ` (${n0(+m.waiting)} still to confirm)` : ''} · given to the houses {n0(+m.given)} {m.unit}</small>
+        {mgmt && Math.abs(+m.adjust) > 0 && <small>Counts differ from the record by {+m.adjust > 0 ? '+' : '−'}{n0(Math.abs(+m.adjust))} {m.unit}{m.counted_on ? `, last counted ${dlabel(m.counted_on)}` : ''}</small>}</div>
+      <div className="end">{n0(+m.stock)} {m.unit}<small>{D.me.role === 'clerk' ? 'with you' : 'with the clerk'}</small>
+        {can && +m.stock > 0 && <div><button className="act" onClick={() => ui.openForm(clerkMedGiveForm(D, m.medicine_id))}>Give</button></div>}</div></div>)}</div>
+      : <Empty icon="syringe">Nothing from the store yet. The inventory clerk issues medicine to the production clerk, who confirms it and records what each house is given.</Empty>}
+  </Card>;
+}
+
+/** Each house's water meter (3 Dec 2026): the last reading, and the litres drunk today worked out from the readings. */
+function Meters({ D }: { D: Dashboard }) {
+  const ui = useUI(), can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
+  const live = D.houses.filter((h) => h.active);
+  if (!live.length) return null;
+  return <Card title="Water meters" aside={<span className="muted">litres</span>}>
+    <div className="list">{live.map((h, i) => {
+      const m = (D.meters ?? []).find((x) => x.house_id === h.id), today = waterOn(D, [D.today], h.id);
+      return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="drop" /></span>
+        <div className="mid"><b>{h.name}</b><small>{m ? `Last reading ${dlabel(m.d)}${m.d === D.today ? ` at ${new Date(m.recorded_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' })}` : ''}` : 'Not read yet: the first reading starts the meter'}</small>
+          <small>Drunk today {n0(today)} L</small></div>
+        <div className="end">{m ? `${n0(+m.reading)} L` : '–'}
+          {can && <div><button className="act" onClick={() => ui.openForm(waterMeterForm(D, h.id))}>Read</button></div>}</div></div>; })}</div>
   </Card>;
 }

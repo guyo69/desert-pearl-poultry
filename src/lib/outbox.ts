@@ -21,7 +21,8 @@ export interface Entry {
 /** The everyday entries that may wait on the phone (the same list as the server's _queueable()). */
 export const QUEUEABLE = new Set(['rpc_collect_eggs', 'rpc_house_day', 'rpc_mark_day', 'rpc_water', 'rpc_mortality', 'rpc_confirm_issue',
   'rpc_dispatch_many', 'rpc_receive_delivery', 'rpc_issue_out', 'rpc_breakage', 'rpc_sale_with_credit', 'rpc_credit_paid', 'rpc_shop_day',
-  'rpc_expense', 'rpc_move_money', 'rpc_count_stock', 'rpc_cash_count', 'rpc_store', 'rpc_mill', 'rpc_feed_eaten']);
+  'rpc_expense', 'rpc_move_money', 'rpc_count_stock', 'rpc_cash_count', 'rpc_store', 'rpc_mill', 'rpc_feed_eaten',
+  'rpc_water_meter', 'rpc_deaths', 'rpc_clerk_med', 'rpc_raw_count']);
 
 /** The business day (Nairobi, UTC+3 all year) of a moment. */
 export const nairobiDay = (t: string | number | Date) => new Date(new Date(t).getTime() + 3 * 3600e3).toISOString().slice(0, 10);

@@ -7,8 +7,8 @@ import { downloadMonth } from '../views/MonthBooks';
 import type { Dashboard } from '../lib/types';
 import {
   breakageForm, collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, expenseForm, flockForm, houseDayForm, houseNewForm, millForm,
-  moveForm, mortForm, rawCountForm, rawInForm, receiveForm, recipeForm, saleForm, shopDayForm, staffForm, storeFeedInForm, storeFeedIssueForm,
-  storeMedInForm, storeMedIssueForm, supplyInForm, supplyOutForm, tankForm, waterIntakeForm, cashCountForm, feedEatenForm,
+  moveForm, mortForm, rawCountAllForm, rawInForm, receiveForm, recipeForm, saleForm, shopDayForm, staffForm, storeFeedInForm, storeFeedIssueForm,
+  storeMedInForm, storeMedIssueForm, supplyInForm, supplyOutForm, tankForm, waterMeterForm, cashCountForm, feedEatenForm, feedCountForm, clerkMedGiveForm, clerkMedCountForm,
 } from '../forms/forms';
 import { Icon } from './icons';
 import { openHelp, openSearch, replayTips, type TabInfo } from './Help';
@@ -38,7 +38,9 @@ const RUNS: Record<string, (c: Ctx) => void> = {
   move: (c) => c.ui.openForm(moveForm(c.D, c.D.me.role === 'pos' || c.D.me.role === 'clerk' ? LOC(c) : null)),
   feed_eaten: (c) => c.ui.openForm(feedEatenForm(c.D)),
   tank: (c) => c.ui.openForm(tankForm(c.D)),
-  water: (c) => c.ui.openForm(waterIntakeForm(c.D)),
+  water: (c) => c.ui.openForm(waterMeterForm(c.D)),
+  med_give: (c) => c.ui.openForm(clerkMedGiveForm(c.D)),
+  med_count: (c) => c.ui.openForm(clerkMedCountForm(c.D)),
   collect: (c) => c.ui.openForm(collectForm(c.D)),
   house_day: (c) => c.ui.openForm(houseDayForm(c.D)),
   mortality: (c) => c.ui.openForm(mortForm(c.D)),
@@ -46,6 +48,7 @@ const RUNS: Record<string, (c: Ctx) => void> = {
     const x = (c.D.store_pending ?? [])[0];
     if (x) c.ui.openForm(confirmIssueForm(c.D, x)); else c.ui.toast('Nothing from the store is waiting to be confirmed.');
   },
+  feed_count: (c) => c.ui.openForm(feedCountForm(c.D)),
   feed_in: (c) => c.ui.openForm(storeFeedInForm(c.D)),
   feed_issue: (c) => c.ui.openForm(storeFeedIssueForm(c.D)),
   med_in: (c) => c.ui.openForm(storeMedInForm(c.D)),
@@ -54,7 +57,7 @@ const RUNS: Record<string, (c: Ctx) => void> = {
   supply_out: (c) => c.ui.openForm(supplyOutForm(c.D)),
   mill: (c) => c.ui.openForm(millForm(c.D)),
   raw_in: (c) => c.ui.openForm(rawInForm(c.D)),
-  raw_count: (c) => c.ui.openForm(rawCountForm(c.D)),
+  raw_count: (c) => c.ui.openForm(rawCountAllForm(c.D)),
   recipe: (c) => c.ui.openForm(recipeForm(c.D)),
   flock: (c) => c.ui.openForm(flockForm(c.D)),
   house_new: (c) => c.ui.openForm(houseNewForm(c.D)),

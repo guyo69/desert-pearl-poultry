@@ -52,6 +52,8 @@ const TABS: Record<string, Tab> = {
   activity: { label: 'Activity', icon: 'list', view: (p) => <Activity {...p} /> },
   settings: { label: 'Settings', icon: 'sliders', view: (p) => <Setup {...p} /> },
   home: { label: 'Home', icon: 'dash', view: (p) => <ClerkHome {...p} /> },
+  // the farm manager works in the production clerk's screen (3 Dec 2026)
+  pclerk: { label: 'Production clerk', icon: 'egg', view: (p) => <ClerkHome {...p} /> },
   feed: { label: 'Feed', icon: 'sack', view: (p) => <Feed {...p} /> },
   mill: { label: 'Feed mill', icon: 'scoop', view: (p) => <Mill {...p} /> },
   water: { label: 'Water', icon: 'drop', view: (p) => <Water {...p} /> },
@@ -69,7 +71,8 @@ const TABS: Record<string, Tab> = {
 /** First five go in the bottom bar on phones; all appear in the side rail and menu. */
 const ROLE_TABS: Record<Role, string[]> = {
   owner: ['ov', 'stock', 'money', 'report', 'activity', 'alerts', 'feed', 'mill', 'water', 'health', 'settings'],
-  manager: ['alerts', 'ov', 'stock', 'report', 'health', 'feed', 'mill', 'water', 'money', 'records', 'activity', 'settings'],
+  // and in the production clerk's and the inventory clerk's screens (3 Dec 2026)
+  manager: ['alerts', 'ov', 'stock', 'report', 'pclerk', 'store', 'health', 'feed', 'mill', 'water', 'meds', 'money', 'records', 'activity', 'settings'],
   // the production clerk also runs the farm counter (24 Nov 2026): its sales and money
   clerk: ['home', 'psales', 'pmoney', 'feed', 'water', 'health', 'records', 'me'],
   store: ['store', 'mill', 'feed', 'meds', 'srecords', 'me'],

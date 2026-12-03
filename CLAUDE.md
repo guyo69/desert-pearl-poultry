@@ -185,6 +185,18 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Starting stock:** a count whose difference is stock from before the app (records never entered) is corrected with "Stock from before the app, not a loss" (`p_new.starting`). The count keeps its figures; the difference moves from `adj_*` (the variance in every report, weekly insights and the staff member's results) to `stock_counts.base_*` with `base_note`, which `v_stock_moves` counts as its own move (kind `base`), so the stock book is unchanged. A later correction of that count keeps its starting stock; removing the count removes both. The record shows "Starting stock set by the farm manager".
 - Changed for this (said to the client first): `rpc_store`, `rpc_opening_balances`, `dashboard`, `rpc_correct`, `rpc_corrections` (any day), `v_stock_moves`.
 
+## The clerks' own tools, and the farm manager in their screens (3 Dec 2026, migration 34)
+
+- **Bags of any size:** feed received, issued and counted are lines of bags with the kg in each bag, plus loose kg (`_bag_lines`, `feed_moves.lines`). Older entries (bags and one bag size, or kg) still work.
+- **Feed store count** (`rpc_store('feed_count')`, inventory clerk and farm manager, whenever they count): the difference from the book is a feed adjustment with `feed_moves.counted`; the book follows the count. The dashboard's `feed_count` is the last count; an alert shows the owner and farm manager a difference for two days. The farm manager corrects a count by what was counted.
+- **Raw materials on one form** (`rpc_raw_count(rows, note, date)`): every material counted at once; a material left empty is not counted (`values()` gives the form `$empty`).
+- **Medicine goes to the production clerk** (`rpc_store('med_issue')` with no house; an older entry naming a house still issues to it). He confirms it, records what he gave each house and counts what he has (`rpc_clerk_med('give' | 'count')`, `clerk_meds`, `_clerk_med_stock`, the dashboard's `clerk_meds`, the "Medicine with the production clerk" card). Activity and corrections kind `cmed`.
+- **Water meters** (`rpc_water_meter(house, reading, new_meter, note, date)`, `water_readings`): each house's meter in litres. The litres since the reading before become a water intake (`water_logs.reading_id`), so the tank, reports and days complete are unchanged. The first reading (or a new meter) starts it. `_meter_relink` keeps the intakes equal to the differences when a reading is entered for an earlier day or corrected. Activity and corrections kind `meter`; an intake from a meter is corrected through its reading. The farm manager can still enter litres with no meter.
+- **Deaths** (`rpc_deaths(house, rows, date)`): one entry for a house with a line per cause.
+- **Send eggs** to several places in one entry for the production clerk and the farm manager (`sendManyForm`; `rpc_dispatch_many`, or `rpc_send_eggs(from, items, note, date)` for a skipped day). Outlets and the van still send to one place.
+- **The farm manager's screens:** Production clerk (`pclerk`) and Store, plus Store items, with the clerks' forms; every form has a date (up to 62 days back).
+- Changed for this (said to the client first): `rpc_store`, `dashboard`, `activity`, `rpc_correct`, `_rebase_store`, `_record_table`, `_queueable`.
+
 ## Open items
 
 - **Tank size:** `settings.tank_capacity_l` is 1,000 L while the farm sheet showed about 3,500 L drunk per house a day. Confirm the real tank size, then record a fresh tank reading.

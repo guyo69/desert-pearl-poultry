@@ -7,7 +7,7 @@ import type { ActivityRow } from './types';
 
 /** Kinds of record the farm manager can correct from the app. */
 export const CORRECTABLE = ['sale', 'count', 'cash', 'collect', 'mort', 'water', 'eaten', 'brk', 'issue', 'xfer', 'money',
-  'feed', 'med', 'supply', 'raw', 'mill', 'confirm', 'credit'] as const;
+  'feed', 'med', 'supply', 'raw', 'mill', 'confirm', 'credit', 'meter', 'cmed'] as const;
 /** Records that can only be removed (then entered again with the right figures). */
 export const REMOVE_ONLY = ['mill', 'credit'];
 
@@ -18,6 +18,7 @@ export function canCorrect(r: Pick<ActivityRow, 'kind' | 'voided' | 'data' | 'd'
   if (r.kind === 'brk' && r.data.transit) return 'Correct the delivery instead';
   if (r.kind === 'money' && !['expense', 'move'].includes(r.data.kind)) return 'Correct the cash count instead';
   if (r.kind === 'raw' && r.data.kind === 'mill') return 'Correct the milling instead';
+  if (r.kind === 'water' && r.data.reading_id != null) return 'Correct the meter reading instead';
   void today;   // any day (2 Dec 2026)
   return true;
 }
@@ -43,6 +44,7 @@ const KIND_NAME: Record<string, string> = {
   sale: 'Sale', count: 'Stock count', cash: 'Cash count', collect: 'Egg collection', mort: 'Deaths', water: 'Water', eaten: 'Feed eaten',
   brk: 'Damaged eggs', issue: 'Eggs given away', xfer: 'Delivery', money: 'Money',
   feed: 'Feed', med: 'Medicine', supply: 'Supplies', raw: 'Raw material', mill: 'Milling', confirm: 'Issue confirmed', credit: 'Credit paid',
+  meter: 'Water meter', cmed: 'Medicine with the production clerk',
 };
 export const kindName = (k: string) => KIND_NAME[k] ?? 'Record';
 
@@ -62,7 +64,9 @@ export function changeLine(c: Pick<Correction, 'kind' | 'old' | 'new' | 'removed
       case 'issue': return `${eggs(x)} eggs`;
       case 'xfer': return x.status === 'received' ? `${eggs(x, 'sent_')} sent, ${eggs(x, 'recv_')} arrived` : `${eggs(x, 'sent_')} sent`;
       case 'money': return `KES ${Math.round(+x.amount).toLocaleString('en-KE')}`;
-      case 'feed': return `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
+      case 'feed': return x.counted != null ? `${Math.round(+x.counted).toLocaleString('en-KE')} kg counted` : `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
+      case 'meter': return `meter at ${Math.round(+x.reading).toLocaleString('en-KE')} L`;
+      case 'cmed': return x.kind === 'count' ? `${+x.counted} counted` : `${+x.qty} given`;
       case 'med': case 'supply': return `${+x.qty}`;
       case 'raw': return x.kind === 'count' ? `${Math.round(+x.counted).toLocaleString('en-KE')} kg counted` : `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
       case 'mill': return `${+x.tonnes} tonnes milled`;

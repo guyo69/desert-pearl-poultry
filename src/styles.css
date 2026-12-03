@@ -726,6 +726,7 @@ main{animation:none}
 .stepped .step-page .fld>span,.stepped .choices legend{font-size:19px;font-weight:650;color:var(--fg);letter-spacing:-.02em;padding:0;line-height:1.25}
 .stepped .step-page .pair-big .fld>span,.stepped .step-page .step-q~.fld>span,.stepped .step-q~.pair-big .fld>span{font-size:15px;font-weight:600;color:var(--muted)}
 .step-q{font-size:20px;font-weight:650;letter-spacing:-.02em;margin:0}
+.fld-h{font-size:14.5px;font-weight:650;margin:14px 0 2px;color:var(--text)}
 .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .stepper input{-moz-appearance:textfield;appearance:textfield}
 .stepped input::-webkit-outer-spin-button,.stepped input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

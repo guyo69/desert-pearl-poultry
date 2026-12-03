@@ -7,7 +7,7 @@ import { dlabel, dshort, eggs, kes } from '../lib/format';
 import { balance, canEnter, closedToday, feedHouse, feedUsed, isVan, locName, mix, produced, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import {
-  feedEatenForm, millForm, storeFeedInForm, storeFeedIssueForm, collectForm, confirmIssueForm, countForm, dispatchForm, houseDayForm, moveForm, mortForm, receiveForm, saleForm, shopDayForm, tankForm, waterIntakeForm,
+  feedEatenForm, millForm, storeFeedInForm, storeFeedIssueForm, collectForm, confirmIssueForm, countForm, dispatchForm, feedCountForm, houseDayForm, moveForm, mortForm, receiveForm, saleForm, shopDayForm, tankForm, waterMeterForm,
 } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
@@ -57,7 +57,7 @@ export function ClerkSteps({ D }: { D: Dashboard }) {
   const ui = useUI(), t = D.today;
   const tank = tankInfo(D), feed = feedUsed(D, [t]);
   const live = D.houses.filter((h) => h.active && h.birds_at_start > 0);
-  const noWater = D.houses.filter((h) => !waterOn(D, [t], h.id)), noEggs = D.houses.filter((h) => !produced(D, [t], h.id));
+  const noWater = D.houses.filter((h) => !waterOn(D, [t], h.id) && !(D.meters ?? []).some((m) => m.house_id === h.id && m.d === t)), noEggs = D.houses.filter((h) => !produced(D, [t], h.id));
   const eatenOn = !!D.settings.feed_eaten_from && D.feed_houses !== undefined, noEaten = live.filter((h) => !feedHouse(D, t, h.id).eaten);
   const sent = has(D, 'FARM', t, 'out');
   const pendFeed = (D.store_pending ?? []).filter((x) => x.kind === 'feed');
@@ -80,12 +80,12 @@ export function ClerkSteps({ D }: { D: Dashboard }) {
     ...counter,
     { label: 'Feed from the store', detail: pendFeed.length ? `${pendFeed.length} issue${pendFeed.length === 1 ? '' : 's'} to confirm: check what arrived` : feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today, all confirmed` : 'The inventory clerk issues feed to you; confirm what arrives',
       done: feed > 0 && !pendFeed.length, go: pendFeed[0] ? () => ui.openForm(confirmIssueForm(D, pendFeed[0])) : undefined, act: 'Confirm', work: 'in', icon: 'sack' },
-    { label: 'Water drunk', detail: noWater.length ? `Still to record: ${noWater.map((h) => h.name).join(', ')}` : 'Every house recorded', done: !noWater.length, go: () => ui.openForm(waterIntakeForm(D)), work: 'check', icon: 'drop' },
+    { label: 'Read the water meters', detail: noWater.length ? `Still to read: ${noWater.map((h) => h.name).join(', ')}` : 'Every house read', done: !noWater.length, go: () => ui.openForm(waterMeterForm(D, noWater[0]?.id)), act: 'Read', work: 'check', icon: 'drop' },
     { label: 'Collect and grade the eggs', detail: noEggs.length ? `Still to collect: ${noEggs.map((h) => h.name).join(', ')}. Normal, jumbo, cracked, damaged.` : `${eggs(produced(D, [t]))} collected today`, done: !noEggs.length, go: () => ui.openForm(collectForm(D)), work: 'make', icon: 'egg' },
     ...(eatenOn ? [{ label: 'Feed eaten', detail: noEaten.length ? `Still to record: ${noEaten.map((h) => h.name).join(', ')}` : `${Math.round(feedHouse(D, t).eaten)} kg eaten today, every house recorded`,
       done: !noEaten.length, go: () => ui.openForm(feedEatenForm(D)), act: 'Record', work: 'check' as Work, icon: 'scoop' }] : []),
     { label: 'Deaths', detail: 'Record any birds that died, by house', done: D.farm_daily.some((r) => r.d === t && r.deaths > 0), optional: true, go: () => ui.openForm(mortForm(D)), act: 'Record', work: 'loss', icon: 'bird' },
-    { label: 'Send eggs to the outlets', detail: sent ? 'Sent today. Each outlet confirms on arrival.' : 'Choose an outlet, enter the eggs, repeat for the next', done: sent, go: () => ui.openForm(dispatchForm(D, 'FARM')), act: 'Send', work: 'out', icon: 'truck' },
+    { label: 'Send eggs to the outlets', detail: sent ? 'Sent today. Each place confirms on arrival.' : 'Enter the eggs for each place, all in one entry', done: sent, go: () => ui.openForm(dispatchForm(D, 'FARM')), act: 'Send', work: 'out', icon: 'truck' },
     ...counterEnd,
   ];
   return <Steps D={D} title="Today on the farm" steps={steps} aside={<button className="lnk" onClick={() => ui.openForm(houseDayForm(D))}>Whole day in one sheet</button>} />;
@@ -97,10 +97,12 @@ export function StoreSteps({ D }: { D: Dashboard }) {
   const low = [...D.medicines.filter((m) => m.active && m.stock <= m.reorder), ...(D.supplies ?? []).filter((x) => x.active && x.stock <= x.reorder)];
   const milled = (D.mill_daily ?? []).some((x) => x.d === t);
   const steps: Step[] = [
-    { label: 'Feed for the houses', detail: feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today` : 'Issue the day\'s feed to each house. The production clerk confirms it.',
+    { label: 'Feed for the production clerk', detail: feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today` : 'Issue the day\'s feed to the production clerk, who feeds the houses and confirms it.',
       done: feed > 0, go: () => ui.openForm(storeFeedIssueForm(D)), act: 'Issue', work: 'out', icon: 'sack' },
     { label: 'Deliveries', detail: 'Count the bags or items as each delivery arrives', done: false, optional: true, go: () => ui.openForm(storeFeedInForm(D)), act: 'Feed received', work: 'in', icon: 'inbox' },
     ...((D.raw ?? []).length ? [{ label: 'Milling', detail: milled ? 'Milled today' : 'After each mixing, enter the tonnes', done: milled, optional: true, go: () => ui.openForm(millForm(D)), act: 'Feed milled', work: 'make' as Work, icon: 'scoop' }] : []),
+    { label: 'Count the feed store', detail: D.feed_count?.d === t ? 'Counted today' : 'Whenever you count: full bags of each size and loose feed', done: D.feed_count?.d === t, optional: true,
+      go: () => ui.openForm(feedCountForm(D)), act: 'Count', work: 'check', icon: 'count' },
     { label: 'Running low', detail: low.length ? `Tell the farm manager: ${low.map((x) => x.name).slice(0, 3).join(', ')}${low.length > 3 ? ` and ${low.length - 3} more` : ''}` : 'Nothing below its reorder level', done: !low.length, optional: true },
   ];
   return <Steps D={D} title="Today in the store" steps={steps} />;

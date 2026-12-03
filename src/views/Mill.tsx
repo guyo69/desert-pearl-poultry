@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { n0, pct } from '../lib/format';
 import { canEnter, millInfo } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
-import { millForm, rawCountForm, rawInForm, recipeForm } from '../forms/forms';
+import { millForm, rawCountAllForm, rawCountForm, rawInForm, recipeForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, Seg } from '../ui/widgets';
@@ -42,7 +42,7 @@ export function MillCard({ D, compact, go }: { D: Dashboard; compact?: boolean; 
     {canMill(D) && <div className="row-btns" style={{ marginTop: 10 }}>
       <button className="btn sm" onClick={() => ui.openForm(millForm(D))}><Icon name="scoop" />Feed milled</button>
       <button className="btn sm alt" onClick={() => ui.openForm(rawInForm(D))}><Icon name="truck" />Raw material received</button>
-      {!compact && <button className="btn sm alt" onClick={() => ui.openForm(rawCountForm(D))}><Icon name="count" />Count the store</button>}</div>}
+      {!compact && <button className="btn sm alt" onClick={() => ui.openForm(rawCountAllForm(D))}><Icon name="count" />Count the store</button>}</div>}
   </Card>;
 }
 
