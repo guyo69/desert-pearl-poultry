@@ -197,9 +197,15 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **The farm manager's screens:** Production clerk (`pclerk`) and Store, plus Store items, with the clerks' forms; every form has a date (up to 62 days back).
 - Changed for this (said to the client first): `rpc_store`, `dashboard`, `activity`, `rpc_correct`, `_rebase_store`, `_record_table`, `_queueable`.
 
+## Cards open, and things grow out of what was tapped (4 Dec 2026)
+
+- **Kagundo removed:** it was a wrong location from the start of the build. It was only in the sign-in subtitle and the password word lists (`src/lib/strength.ts`, `Auth.tsx`, `supabase/functions/_shared/policy.ts`; the server's list changes when the `auth` function is next deployed).
+- **Cards open their detail** (`src/views/details.tsx`, `tap()` and `Opens` in `ui/widgets.tsx`): on Overview every figure opens its breakdown (eggs by house and the last 7 days, lay rate by house, sales by sales point and how they were paid, total funds by account, water by house), Feed and Water tank open their screens, Needs attention opens Alerts, each sales point opens its day (stock, the day's eggs, payments, cash, deliveries on the way, customers who owe). Money's four account cards open cash by place or the account day by day; the Stock and Money tables' rows open the place; house rows (Alerts, the production clerk's home, Water, Flock health) open the house's week. A detail inside a detail opens too. Read only. Cards that open carry a small arrow and answer Enter.
+- **Container transform** (`src/ui/motion.ts`): the last tap is kept for a moment (`startOrigins`, `takeOrigin`). A form or a detail grows out of the card or tile that opened it and closes back into it (`growFrom`, `shrinkTo`, in `UIProvider`); a screen opens out of the tab or card that led to it (`revealFrom`, in `Shell`). Off with reduced motion; with no tap to grow from, the sheet slides up as before.
+
 ## Open items
 
-- **Tank size:** `settings.tank_capacity_l` is 1,000 L while the farm sheet showed about 3,500 L drunk per house a day. Confirm the real tank size, then record a fresh tank reading.
+- **Tank size:** set to 12,000 L (read full on 3 Dec 2026).
 - **Lay rates:** both houses have expected lay at 100%. The report now uses the breed guide instead, and says so; set a realistic target with Edit flock. Both flocks are about 110 weeks old (placed Dec 2024 and Jan 2025 at 12 and 14 weeks); set their breed too.
 - **Closed days:** outlets are set as closed on Sunday (`locations.closed_dow = '{7}'`). The client said they would confirm this.
 - **Raw material opening stock:** the app's raw store starts empty. The inventory clerk should count each material once (Count the store) to bring in the ledger's closing stock. The paper ledger's 3 Nov wheat bran opening (6,390 kg) did not follow from the 29 Oct closing (1,273 kg); 5,117 kg was not recorded as a delivery.

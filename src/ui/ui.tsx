@@ -1,5 +1,6 @@
 // Bottom-sheet forms, info panels and toasts, shared by every screen.
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { growFrom, shrinkTo, takeOrigin, whereNow, type Origin } from './motion';
 import { Icon } from './icons';
 import { QueuedError, setEntryLabel } from '../lib/api';
 
@@ -274,13 +275,27 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
   const [msg, setMsg] = useState('');
   const timer = useRef<number>();
   const toast = useCallback((m: string) => { setMsg(m); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(''), 4500); }, []);
-  const close = useCallback(() => { setForm(null); setPanel(null); }, []);
+  // container transform (4 Dec 2026): a sheet grows out of what was tapped and closes back into it
+  const scrim = useRef<HTMLDivElement>(null), origin = useRef<Origin | null>(null), closing = useRef(false);
+  const close = useCallback(() => {
+    const box = scrim.current, sheet = box?.firstElementChild as HTMLElement | null;
+    const to = whereNow(origin.current);
+    if (!box || !sheet || !to || closing.current) { closing.current = false; setForm(null); setPanel(null); return; }
+    closing.current = true;
+    box.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+    shrinkTo(sheet, to).then(() => { closing.current = false; setForm(null); setPanel(null); });
+  }, []);
   const ui: UI = {
-    openForm: (f) => { setPanel(null); setForm(f); setFormKey((k) => k + 1); },
+    openForm: (f) => { origin.current = takeOrigin(); closing.current = false; setPanel(null); setForm(f); setFormKey((k) => k + 1); },
     stepped, setStepped,
-    openPanel: (title, body) => { setForm(null); setPanel({ title, body }); },
+    openPanel: (title, body) => { origin.current = takeOrigin(); closing.current = false; setForm(null); setPanel({ title, body }); },
     close, toast,
   };
+  const shown = form ?? panel;
+  useLayoutEffect(() => {
+    if (!shown) { origin.current = null; return; }
+    growFrom(scrim.current?.firstElementChild as HTMLElement | null, origin.current);
+  }, [shown]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
@@ -289,7 +304,7 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
     <Ctx.Provider value={ui}>
       {children}
       {(form || panel) && (
-        <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div className="scrim" ref={scrim} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
           {form && <FormSheet key={formKey} spec={form} stepped={stepped} onClose={close} onSaved={afterSave}
             onAgain={() => setFormKey((k) => k + 1)} onDone={(m) => { close(); if (m) { afterSave(); toast(m); } }} />}
           {panel && (

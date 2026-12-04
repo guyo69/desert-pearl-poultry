@@ -28,7 +28,7 @@ export function loadMeter() {
     ]);
     zxcvbnOptions.setOptions({
       translations: en.translations, graphs: common.adjacencyGraphs,
-      dictionary: { ...common.dictionary, ...en.dictionary, farm: ['desert', 'pearl', 'desertpearl', 'tuala', 'kagundo', 'poultry', 'eggs', 'kuku', 'mayai', 'mpesa', 'safaricom'] },
+      dictionary: { ...common.dictionary, ...en.dictionary, farm: ['desert', 'pearl', 'desertpearl', 'tuala', 'poultry', 'eggs', 'kuku', 'mayai', 'mpesa', 'safaricom'] },
     });
     return (pw: string, inputs: string[]) => {
       const r = zxcvbn(pw, inputs);

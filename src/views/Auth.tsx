@@ -110,7 +110,7 @@ function SignIn({ setupNeeded, notice, onDone, onForgot }: { setupNeeded?: boole
   };
 
   const waiting = waitUntil > Date.now();
-  return <AuthPage title="Desert Pearl" sub="Tuala Farm Fresh Eggs · Kagundo">
+  return <AuthPage title="Desert Pearl" sub="Tuala Farm Fresh Eggs">
     {notice && <div className="banner info"><div><b>{notice}</b></div></div>}
     {created && <div className="card"><h3>Team created</h3>
       <p className="muted small">Everyone signs in with their username and the temporary password <b>0000</b>, which works once, for 72 hours, and must be replaced straight away. The owner and farm manager also set up two-step sign-in.</p>
@@ -240,7 +240,7 @@ export function RecoveryEmail({ onDone }: { onDone: (masked: string) => void }) 
 export function StrengthMeter({ pw, user }: { pw: string; user?: Pick<AuthUser, 'username' | 'display_name'> }) {
   const [meter, setMeter] = useState<((p: string, i: string[]) => Strength) | null>(null);
   useEffect(() => { loadMeter().then((m) => setMeter(() => m)).catch(() => {}); }, []);
-  const inputs = useMemo(() => [user?.username ?? '', ...(user?.display_name ?? '').split(/\s+/), 'desert', 'pearl', 'tuala', 'kagundo'].filter(Boolean), [user]);
+  const inputs = useMemo(() => [user?.username ?? '', ...(user?.display_name ?? '').split(/\s+/), 'desert', 'pearl', 'tuala'].filter(Boolean), [user]);
   const r = rules(pw, { username: user?.username, displayName: user?.display_name });
   const s = pw && meter ? meter(pw, inputs) : null;
   const allRules = r.every((x) => x.ok);

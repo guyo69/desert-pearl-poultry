@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { revealFrom, startOrigins, takeOrigin } from './ui/motion';
 import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, flushOutbox, forgetLegacyStorage, loadDashboard, rpc, setOutboxUser, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
 import { forgetFigures, readFigures, saveFigures } from './lib/outbox';
 import { OfflineBar } from './ui/Offline';
@@ -234,6 +235,10 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
   const go = (t: string) => { setTab(t); setDrawer(false); try { history.replaceState(null, '', `#${t}`); } catch { /* ignore */ } window.scrollTo(0, 0); };
   useEffect(() => { if (!tabs.includes(tab)) setTab(tabs[0]); }, [tabs, tab]);
   useEffect(() => { setScreen(tab); }, [tab]);
+  // container transform (4 Dec 2026): a screen opens out of the tab or card that led to it
+  const page = useRef<HTMLElement>(null), first = useRef(true);
+  useEffect(() => startOrigins(), []);
+  useLayoutEffect(() => { if (first.current) { first.current = false; return; } revealFrom(page.current, takeOrigin()); }, [tab]);
   // field roles get larger touch targets (styles.css, html[data-field])
   useEffect(() => {
     const el = document.documentElement, field = D.me.role !== 'owner' && D.me.role !== 'manager';
@@ -299,7 +304,7 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
       <nav className="rail" aria-label="Sections"><div className="rail-loc">{loc?.name ?? 'All locations'}</div>
         {tabs.map((t) => <button key={t} aria-current={tab === t} onClick={() => go(t)} data-tip={`tab:${t}`}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}
         {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}</nav>
-      <main key={tab}>
+      <main key={tab} ref={page}>
         {D.me.backup_codes_left !== undefined && D.me.mfa_enabled && D.me.backup_codes_left <= 2 && tab !== 'me' && <div className="banner warn"><div><b>{D.me.backup_codes_left} backup code{D.me.backup_codes_left === 1 ? '' : 's'} left</b><p>Make a new set so you can still sign in if your phone is lost.</p></div><button className="btn sm" onClick={() => go('me')}>My account</button></div>}
         {err && online && stale == null && <div className="banner warn"><div><b>Could not refresh</b><p>{err}</p></div><button className="btn sm" onClick={reload}>Try again</button></div>}
         <ScreenGuard name={tabs.includes(tab) || tab === 'me' ? tab : tabs[0]}><Suspense fallback={<ScreenLoading />}>{(tabs.includes(tab) || tab === 'me' ? TABS[tab] : TABS[tabs[0]]).view(props)}</Suspense></ScreenGuard>

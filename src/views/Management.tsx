@@ -10,13 +10,14 @@ import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { useEffect, useState } from 'react';
 import { loadWeeklyReport, type WeeklyReport } from '../lib/api';
-import { AlertList, BarList, Card, Delta, Empty, FeedCard, Kpi, LocDot, Skel, SkelList, TankCard, sevClass, sevVar } from '../ui/widgets';
+import { AlertList, BarList, Card, Delta, Empty, FeedCard, Kpi, LocDot, Opens, Skel, SkelList, TankCard, sevClass, sevVar, tap } from '../ui/widgets';
 import { HouseLayChart, PayChart, ProductionChart, SalesChart, WaterChart, houseColor } from './charts';
 import { ManagerChanges, MistakeReports, NoticeList, OutstandingCredits } from './common';
 import { MonthBooks } from './MonthBooks';
 import { buildWeekReport } from '../lib/report';
 import { GUIDE } from '../lib/knowledge';
 import { DayRanking, MissingDays, gapSummary, useGaps } from './Journey';
+import { accountDetail, cashDetail, eggsDetail, fundsDetail, houseDetail, layDetail, placeDetail, rowTap, salesDetail, waterDetail, type Detail } from './details';
 
 export interface ViewProps { D: Dashboard; version: number; go: (tab: string) => void }
 
@@ -28,20 +29,23 @@ export function Overview({ D, go, version }: ViewProps) {
   const wY = waterOn(D, [y]), wPrev = waterOn(D, range(addDays(y, -7), addDays(y, -1))) / 7;
   const A = alertsFor(D), gaps = useGaps(version);
   const nGaps = gaps?.length ? 1 : 0;
+  // every figure opens its detail, which grows out of the card (4 Dec 2026)
+  const open = (d: Detail) => ui.openPanel(d.title, d.body);
   return <>
     <div className="sample"><div><h2>{dlabel(D.today)}</h2><div className="muted">{D.me.role === 'owner' ? 'All five sales points' : 'Central Farm and sales points'} · {n0(hensNow(D))} hens</div></div></div>
     <div className="kpis" data-tip="today">
-      <Kpi label="Eggs collected today" value={eggs(cT)} sub={`Yesterday ${eggs(cY)}`} />
-      <Kpi label="Lay rate · 7 days" value={pct(layRate(D, w1))} sub={<><Delta a={layRate(D, w1)} b={layRate(D, w0)} pts /> vs week before</>} />
-      <Kpi label="Sales today" value={kes(sT.value)} sub={`Yesterday ${kes(sY.value)}`} />
+      <Kpi label="Eggs collected today" value={eggs(cT)} sub={`Yesterday ${eggs(cY)}`} onOpen={() => open(eggsDetail(D))} />
+      <Kpi label="Lay rate · 7 days" value={pct(layRate(D, w1))} sub={<><Delta a={layRate(D, w1)} b={layRate(D, w0)} pts /> vs week before</>} onOpen={() => open(layDetail(D))} />
+      <Kpi label="Sales today" value={kes(sT.value)} sub={`Yesterday ${kes(sY.value)}`} onOpen={() => open(salesDetail(D, open))} />
       <Kpi label={D.me.role === 'owner' ? 'Total funds' : 'Water drunk yesterday'} value={D.me.role === 'owner' ? kes(totalFunds(D)) : `${n0(wY)} L`}
-        sub={D.me.role === 'owner' ? 'Cash + M-Pesa + bank' : <><Delta a={wY} b={wPrev} /> vs 7-day average</>} />
+        sub={D.me.role === 'owner' ? 'Cash + M-Pesa + bank' : <><Delta a={wY} b={wPrev} /> vs 7-day average</>}
+        onOpen={() => open(D.me.role === 'owner' ? fundsDetail(D, open, go) : waterDetail(D, go))} />
     </div>
     <div className="grid2">
-      <FeedCard D={D} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button> : undefined} />
-      <TankCard D={D} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button> : undefined} />
+      <FeedCard D={D} onOpen={() => go('feed')} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button> : undefined} />
+      <TankCard D={D} onOpen={() => go('water')} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button> : undefined} />
     </div>
-    <Card title="Needs attention" aside={<button className="lnk" onClick={() => go('alerts')}>See all {A.length + nGaps}</button>}>
+    <Card title="Needs attention" onOpen={() => go('alerts')} aside={<button className="lnk" onClick={() => go('alerts')}>See all {A.length + nGaps}</button>}>
       {gaps?.length ? <div className="alerts" style={{ marginBottom: A.length ? 8 : 0 }}>
         <button className="alert" style={{ border: 0, width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => go('alerts')}>
           <span className="stripe" style={{ background: sevVar('amber') }} />
@@ -50,14 +54,14 @@ export function Overview({ D, go, version }: ViewProps) {
       {A.length || !gaps?.length ? <AlertList list={A} limit={gaps?.length ? 3 : 4} /> : null}
     </Card>
     <OutstandingCredits D={D} limit={5} />
-    <Card title="Egg production"><ProductionChart D={D} /></Card>
-    <Card title="Water drunk"><WaterChart D={D} /></Card>
-    <Card title="Sales"><SalesChart D={D} /></Card>
+    <Card title="Egg production" onOpen={() => open(eggsDetail(D))}><ProductionChart D={D} /></Card>
+    <Card title="Water drunk" onOpen={() => open(waterDetail(D, go))}><WaterChart D={D} /></Card>
+    <Card title="Sales" onOpen={() => open(salesDetail(D, open))}><SalesChart D={D} /></Card>
     <Card title="Sales points right now" aside={<button className="lnk" onClick={() => go('stock')}>Stock detail</button>}>
       <div className="locs">{D.locations.map((l) => {
         const st = stockNow(D, l.id), s = salesOn(D, [D.today], l.id), it = D.transit.filter((x) => x.to_loc === l.id);
         const opened = D.counts_today.some((c) => c.location_id === l.id && c.kind === 'open');
-        return <div className="loc" key={l.id}><div className="t"><span><LocDot id={l.id} />{l.name}</span>
+        return <div {...tap(() => open(placeDetail(D, l.id)), `${l.name}: open the detail`, 'loc')} key={l.id}><div className="t"><span><LocDot id={l.id} />{l.name}<Opens /></span>
           {it.length ? <span className="chip sev-info">{eggs(it.reduce((a, x) => a + x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j, 0))} on the way</span>
             : l.kind === 'van' ? <span className={`chip ${tot(st) > 0 ? 'sev-info' : ''}`}>{tot(st) > 0 ? 'Loaded' : 'Empty'}</span>
             : opened ? <span className="chip sev-ok">Open</span> : closedToday(D, l) ? <span className="chip">Closed today</span> : <span className="chip sev-amber">Not opened</span>}</div>
@@ -67,8 +71,9 @@ export function Overview({ D, go, version }: ViewProps) {
   </>;
 }
 
-export function Alerts({ D, version }: ViewProps) {
+export function Alerts({ D, version, go }: ViewProps) {
   const ui = useUI(), A = alertsFor(D), gaps = useGaps(version);
+  const open = (d: Detail) => ui.openPanel(d.title, d.body);
   const houses = D.houses.map((h) => ({ h, q: collected(D, [D.today], h.id), hens: hensNow(D, h.id), w: waterTrend(D, h.id) }));
   return <>
     <div className="sample"><div><h2>{D.me.role === 'manager' ? `Hello, ${D.me.display_name}` : 'Alerts'}</h2><div className="muted">{dlabel(D.today)} · Central Farm · {n0(hensNow(D))} hens</div></div></div>
@@ -77,10 +82,10 @@ export function Alerts({ D, version }: ViewProps) {
     <ManagerChanges D={D} version={version} />
     <DayRanking D={D} version={version} />
     <Card title="Alerts" aside={<span className={`chip ${A.some((a) => a.sev === 'red' || a.sev === 'orange') ? 'sev-orange' : 'sev-info'}`}>{A.length} open</span>}><AlertList list={A} /></Card>
-    <div className="grid2"><FeedCard D={D} /><TankCard D={D} /></div>
+    <div className="grid2"><FeedCard D={D} onOpen={() => go('feed')} /><TankCard D={D} onOpen={() => go('water')} /></div>
     <div className="grid2">
       <Card title="Today at the farm"><div className="list">{houses.map((x, i) => (
-        <div className="li" key={x.h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
+        <div {...tap(() => open(houseDetail(D, x.h.id)), `${x.h.name}: open the detail`, 'li')} key={x.h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
           <div className="mid"><b>{x.h.name}</b><small>{n0(x.hens)} hens · {mix({ ...x.q, n: 0 }) === 'none' ? 'all normal' : mix({ ...x.q, n: 0 })}</small><small>Water today {n0(x.w.today)} L · yesterday {n0(x.w.yesterday)} L</small></div>
           <div className="end">{eggs(tot(x.q))}</div></div>))}</div></Card>
       <Card title="Deliveries not yet confirmed">{D.transit.length ? <div className="list">{D.transit.map((x) => (
@@ -94,7 +99,7 @@ export function Alerts({ D, version }: ViewProps) {
 }
 
 export function Stock({ D }: ViewProps) {
-  const ui = useUI();
+  const ui = useUI(), open = (d: Detail) => ui.openPanel(d.title, d.body);
   const rows = D.locations.map((l) => ({ l, s: stockNow(D, l.id), it: D.transit.filter((x) => x.to_loc === l.id).reduce((a, x) => a + x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j, 0) }));
   const T = rows.reduce((a, r) => ({ n: a.n + r.s.n, b: a.b + r.s.b, c: a.c + r.s.c, j: a.j + r.s.j, it: a.it + r.it }), { n: 0, b: 0, c: 0, j: 0, it: 0 });
   const loss = outletLoss(D, range(addDays(D.today, -7), addDays(D.today, -1)));
@@ -103,11 +108,11 @@ export function Stock({ D }: ViewProps) {
     <div className="sample"><div><h2>Stock across locations</h2><div className="muted">Normal eggs in trays of 30 and pieces</div></div></div>
     <Card title="On hand now"><div className="tblw"><table>
       <thead><tr><th>Location</th><th>Normal</th><th>Jumbo</th><th>Cracked</th><th>On the way</th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.l.id}><td><LocDot id={r.l.id} />{r.l.name}</td><td>{eggs(r.s.n + r.s.b)}</td><td>{r.s.j ? `${r.s.j} pc` : '–'}</td><td>{r.s.c ? eggs(r.s.c) : '–'}</td><td>{r.it ? eggs(r.it) : '–'}</td></tr>)}</tbody>
+      <tbody>{rows.map((r) => <tr key={r.l.id} {...rowTap(() => open(placeDetail(D, r.l.id)))}><td><LocDot id={r.l.id} />{r.l.name}</td><td>{eggs(r.s.n + r.s.b)}</td><td>{r.s.j ? `${r.s.j} pc` : '–'}</td><td>{r.s.c ? eggs(r.s.c) : '–'}</td><td>{r.it ? eggs(r.it) : '–'}</td></tr>)}</tbody>
       <tfoot><tr><td>All locations</td><td>{eggs(T.n + T.b)}</td><td>{T.j} pc</td><td>{eggs(T.c)}</td><td>{T.it ? eggs(T.it) : '–'}</td></tr></tfoot></table></div></Card>
     <Card title="Today's stock movement" aside={<span className="muted">pieces</span>}><div className="tblw"><table>
       <thead><tr><th>Location</th><th>Opening</th><th>+ Collected</th><th>+ Received</th><th>− Sent</th><th>− Given away</th><th>− Sold</th><th>− Damaged</th><th>± Count</th><th>On hand</th></tr></thead>
-      <tbody>{D.locations.map((l) => { const L = dayLedger(D, l.id, D.today); return <tr key={l.id}><td><LocDot id={l.id} />{l.short}</td><td>{n0(tot(L.open))}</td><td>{v(tot(L.coll))}</td><td>{v(tot(L.recv))}</td><td>{v(tot(L.out))}</td><td>{v(tot(L.iss))}</td><td>{v(tot(L.sold))}</td><td>{v(tot(L.brk))}</td><td>{v(tot(L.adj))}</td><td><b>{n0(tot(L.close))}</b></td></tr>; })}</tbody></table></div>
+      <tbody>{D.locations.map((l) => { const L = dayLedger(D, l.id, D.today); return <tr key={l.id} {...rowTap(() => open(placeDetail(D, l.id)))}><td><LocDot id={l.id} />{l.short}</td><td>{n0(tot(L.open))}</td><td>{v(tot(L.coll))}</td><td>{v(tot(L.recv))}</td><td>{v(tot(L.out))}</td><td>{v(tot(L.iss))}</td><td>{v(tot(L.sold))}</td><td>{v(tot(L.brk))}</td><td>{v(tot(L.adj))}</td><td><b>{n0(tot(L.close))}</b></td></tr>; })}</tbody></table></div>
       <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Each row balances: opening + collected + received − issued (sent) − out, no sale − sold − damaged ± count = on hand. Damaged at collection never enters stock.</p></Card>
     <div className="grid2">
       <Card title="On the way">{D.transit.length ? <div className="list">{D.transit.map((x) => <div className="li" key={x.id}><span className="av" style={{ background: 'var(--l-tuala)' }}><Icon name="truck" /></span>
@@ -121,24 +126,24 @@ export function Stock({ D }: ViewProps) {
 }
 
 export function Money({ D }: ViewProps) {
-  const ui = useUI();
+  const ui = useUI(), show = (d: Detail) => ui.openPanel(d.title, d.body);
   const cash = D.accounts.filter((a) => a.kind === 'cash');
   const sumK = (k: string) => D.money_daily.filter((r) => r.kind === k).reduce((a, r) => a + Number(r.amount), 0);
   const total = totalFunds(D), inWindow = D.money_daily.reduce((a, r) => a + Number(r.amount), 0), start = total - inWindow;
   const sales = sumK('sale'), credPaid = sumK('credit_paid'), exp = -sumK('expense'), fees = -sumK('fee'), vari = sumK('variance'), open = sumK('opening'), net = sumK('move_in') + sumK('move_out');
   const expected = start + sales + credPaid - exp - fees + vari + open + net;
   const ok = Math.round(expected) === Math.round(total) && Math.round(net) === 0;
-  const Acc = ({ name, col, v, sub }: { name: string; col: string; v: number; sub?: string }) =>
-    <div className="acc"><div className="h"><i style={{ background: `var(${col})` }} />{name}</div><div className="v">{kes(v)}</div>{sub && <div className="s">{sub}</div>}</div>;
+  const Acc = ({ name, col, v, sub, on }: { name: string; col: string; v: number; sub?: string; on: () => void }) =>
+    <div {...tap(on, `${name}: open the detail`, 'acc')}><div className="h"><i style={{ background: `var(${col})` }} />{name}<Opens /></div><div className="v">{kes(v)}</div>{sub && <div className="s">{sub}</div>}</div>;
   return <>
     <div className="sample"><div><h2>Money position</h2><div className="muted">Every shilling sits in one of four places</div></div>
       {canEnter(D) && <div className="row-btns"><button className="btn sm" onClick={() => ui.openForm(moveForm(D, null))}><Icon name="swap" />Move money</button>
         <button className="btn sm alt" onClick={() => ui.openForm(expenseForm(D, 'FARM', true))}><Icon name="wallet" />Expense</button></div>}</div>
     <div className="accs">
-      <Acc name="Cash at hand" col="--l-farm" v={cash.reduce((a, c) => a + balance(D, c.id), 0)} sub={cash.map((c) => `${D.locations.find((l) => l.id === c.location_id)?.short} ${kesS(balance(D, c.id))}`).join(' · ')} />
-      <Acc name="M-Pesa Till" col="--l-tuala" v={balance(D, 'TILL')} sub="Buy Goods, all outlets" />
-      <Acc name="M-Pesa Paybill" col="--l-van" v={balance(D, 'PAYBILL')} sub="Business number" />
-      <Acc name="Bank" col="--l-rayan" v={balance(D, 'BANK')} sub="Current account" />
+      <Acc name="Cash at hand" col="--l-farm" v={cash.reduce((a, c) => a + balance(D, c.id), 0)} sub={cash.map((c) => `${D.locations.find((l) => l.id === c.location_id)?.short} ${kesS(balance(D, c.id))}`).join(' · ')} on={() => show(cashDetail(D, show))} />
+      <Acc name="M-Pesa Till" col="--l-tuala" v={balance(D, 'TILL')} sub="Buy Goods, all outlets" on={() => show(accountDetail(D, 'TILL'))} />
+      <Acc name="M-Pesa Paybill" col="--l-van" v={balance(D, 'PAYBILL')} sub="Business number" on={() => show(accountDetail(D, 'PAYBILL'))} />
+      <Acc name="Bank" col="--l-rayan" v={balance(D, 'BANK')} sub="Current account" on={() => show(accountDetail(D, 'BANK'))} />
     </div>
     <div className="grid2">
       <Card title="Do the books balance?" aside={<span className="muted">since {dnum(D.from)}</span>}>
@@ -163,7 +168,7 @@ export function Money({ D }: ViewProps) {
       <thead><tr><th>Location</th><th>Sales</th><th>Cash</th><th>Till</th><th>Paybill</th><th>Credit</th><th>Check</th><th>Expected cash</th><th>Last count</th></tr></thead>
       <tbody>{D.locations.map((l) => { const s = salesOn(D, [D.today], l.id), m = Math.round(s.value) === Math.round(s.cash + s.till + s.paybill + s.credit);
         const cc = D.cash_counts_today.filter((c) => c.location_id === l.id).pop();
-        return <tr key={l.id}><td><LocDot id={l.id} />{l.short}</td><td>{n0(s.value)}</td><td>{n0(s.cash)}</td><td>{n0(s.till)}</td><td>{n0(s.paybill)}</td><td>{s.credit ? n0(s.credit) : '–'}</td>
+        return <tr key={l.id} {...rowTap(() => show(placeDetail(D, l.id)))}><td><LocDot id={l.id} />{l.short}</td><td>{n0(s.value)}</td><td>{n0(s.cash)}</td><td>{n0(s.till)}</td><td>{n0(s.paybill)}</td><td>{s.credit ? n0(s.credit) : '–'}</td>
           <td><span className={`chip ${m ? 'sev-ok' : 'sev-red'}`}>{m ? 'Matches' : 'Mismatch'}</span></td><td>{n0(balance(D, `CASH:${l.id}`))}</td>
           <td>{cc ? <span className={`chip ${cc.diff ? 'sev-orange' : 'sev-ok'}`}>{cc.diff ? kes(cc.diff) : 'Matched'}</span> : '–'}</td></tr>; })}</tbody></table></div></Card>
   </>;

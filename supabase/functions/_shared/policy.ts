@@ -60,7 +60,7 @@ const unleet = (s: string) => s.replace(/[0134578@$!|+9]/g, (c) => LEET[c] ?? c)
 const core = (s: string) => s.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
 
 // a targeted guesser tries the business names first: never allowed anywhere in the password
-const FARM_NAMES = ['desertpearl', 'tuala', 'kagundo'];
+const FARM_NAMES = ['desertpearl', 'tuala'];
 // generic words: not allowed as the whole "core" of a password
 const FARM_WORDS = ['desert', 'pearl', 'poultry', 'eggs', 'farm', 'kuku', 'mayai', 'mpesa', 'safaricom', 'password', 'kenya', 'nairobi'];
 

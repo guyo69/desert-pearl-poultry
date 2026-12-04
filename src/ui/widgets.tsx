@@ -8,11 +8,28 @@ import { WORK_COLOR, type Work } from './work';
 export const sevVar = (s: Sev | 'ok') => `var(${s === 'red' ? '--f-none' : s === 'orange' ? '--f-low' : s === 'amber' ? '--f-watch' : s === 'ok' ? '--f-full' : '--info'})`;
 export const sevClass = (s: Sev | 'ok') => `sev-${s}`;
 
-export function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
-  return <div className="kpi"><div className="lbl">{label}</div><div className="val">{value}</div>{sub != null && <div className="sub">{sub}</div>}</div>;
+/**
+ * A card that opens (4 Dec 2026): tap or Enter opens its detail, which grows out of it
+ * (ui/motion.ts). Buttons and links inside the card keep their own job.
+ */
+export function tap(onOpen: (() => void) | undefined, label?: string, cls = ''): React.HTMLAttributes<HTMLElement> & { className: string } {
+  if (!onOpen) return { className: cls };
+  const inner = (e: React.SyntheticEvent) => { const t = (e.target as HTMLElement).closest('button, a, input, select, textarea, label, [role="button"]'); return !!t && t !== e.currentTarget; };
+  return {
+    className: `${cls} tap`.trim(), role: 'button', tabIndex: 0, 'aria-label': label,
+    onClick: (e) => { if (!inner(e)) onOpen(); },
+    onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } },
+  };
 }
-export function Card({ title, aside, children, style, tip }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; style?: React.CSSProperties; tip?: string }) {
-  return <section className="card" style={style} data-tip={tip}>{(title || aside) && <div className="card-h"><h3>{title}</h3>{aside}</div>}{children}</section>;
+/** The small arrow on a card that opens. */
+export const Opens = () => <span className="opens" aria-hidden="true"><Icon name="back" /></span>;
+
+export function Kpi({ label, value, sub, onOpen }: { label: string; value: ReactNode; sub?: ReactNode; onOpen?: () => void }) {
+  return <div {...tap(onOpen, onOpen ? `${label}: open the detail` : undefined, 'kpi')}><div className="lbl">{label}{onOpen && <Opens />}</div><div className="val">{value}</div>{sub != null && <div className="sub">{sub}</div>}</div>;
+}
+export function Card({ title, aside, children, style, tip, onOpen }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; style?: React.CSSProperties; tip?: string; onOpen?: () => void }) {
+  return <section {...tap(onOpen, onOpen && typeof title === 'string' ? `${title}: open the detail` : undefined, 'card')} style={style} data-tip={tip}>
+    {(title || aside || onOpen) && <div className="card-h"><h3>{title}{onOpen && <Opens />}</h3>{aside}</div>}{children}</section>;
 }
 export const LocDot = ({ id }: { id: string }) => <span className="locdot" style={{ background: `var(${locColor(id)})` }} />;
 export function Legend({ items }: { items: [string, string][] }) {
@@ -60,12 +77,12 @@ function Gauge({ level, b, label }: { level: number; b: Band; label: string }) {
   );
 }
 
-export function FeedCard({ D, actions }: { D: Dashboard; actions?: ReactNode }) {
+export function FeedCard({ D, actions, onOpen }: { D: Dashboard; actions?: ReactNode; onOpen?: () => void }) {
   const f = feedInfo(D);
   return (
-    <section className="card feed" aria-label="Feed buffer">
+    <section {...tap(onOpen, 'Feed buffer: open the feed screen', 'card feed')} aria-label={onOpen ? undefined : 'Feed buffer'}>
       <div className="head">
-        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Feed buffer · Layers feed</div>
+        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Feed buffer · Layers feed{onOpen && <Opens />}</div>
           <div className="bigpct" style={{ color: `var(${f.band.color})` }}>{pct(f.level, 0)}</div>
           <div className="kg">{n0(f.stockBags)} bags in store of {n0(f.targetBags)}-bag weekly buffer</div></div>
         <span className={`chip ${sevClass(f.band.sev)}`}><span className="dot" />{f.band.label}</span>
@@ -81,16 +98,16 @@ export function FeedCard({ D, actions }: { D: Dashboard; actions?: ReactNode }) 
   );
 }
 
-export function TankCard({ D, actions }: { D: Dashboard; actions?: ReactNode }) {
+export function TankCard({ D, actions, onOpen }: { D: Dashboard; actions?: ReactNode; onOpen?: () => void }) {
   const t = tankInfo(D);
   if (!t) return (
     <section className="card"><div className="card-h" style={{ margin: 0 }}><div><h3>Water tank</h3><div className="muted" style={{ fontSize: 13.5 }}>No reading yet. Record the tank level to start tracking.</div></div>{actions}</div></section>
   );
   const b = band(t.level);
   return (
-    <section className="card feed" aria-label="Water tank">
+    <section {...tap(onOpen, 'Water tank: open the water screen', 'card feed')} aria-label={onOpen ? undefined : 'Water tank'}>
       <div className="head">
-        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Water tank · read {dshort(t.at.slice(0, 10)) === dshort(D.today) ? `today ${timeOf(t.at)}` : dshort(t.at.slice(0, 10))}</div>
+        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Water tank · read {dshort(t.at.slice(0, 10)) === dshort(D.today) ? `today ${timeOf(t.at)}` : dshort(t.at.slice(0, 10))}{onOpen && <Opens />}</div>
           <div className="bigpct" style={{ color: `var(${b.color})` }}>{pct(t.level, 0)}</div>
           <div className="kg">{n0(t.litres)} L of {n0(t.cap)} L</div>
           {t.drunk > 0 && <div className="muted" style={{ fontSize: 12.5 }}>Reading {n0(t.reading)} L, less {n0(t.drunk)} L drunk since</div>}</div>

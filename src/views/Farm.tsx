@@ -10,7 +10,8 @@ import {
 import type { Dashboard } from '../lib/types';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Delta, Empty, FeedCard, Seg, TankCard, Tile } from '../ui/widgets';
+import { Card, Delta, Empty, FeedCard, Opens, Seg, TankCard, Tile, tap } from '../ui/widgets';
+import { houseDetail, rowTap } from './details';
 import { FeedStockChart, FeedUseChart, TankChart, WaterChart, houseColor } from './charts';
 import { RecordList } from './common';
 import { ClerkSteps } from './Journey';
@@ -45,8 +46,8 @@ export function ClerkHome({ D, version, go }: ViewProps) {
     <div className="grid2">
       <Card title="Today by house" aside={<span className="muted">{dlabel(D.today)}</span>}><div className="list">{D.houses.map((h, i) => {
         const q = collected(D, [D.today], h.id), dmg = damagedAtFarm(D, [D.today], h.id), laid = produced(D, [D.today], h.id), hens = hensNow(D, h.id), w = waterTrend(D, h.id);
-        return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
-          <div className="mid"><b>{h.name}</b><small>{n0(hens)} hens · {mix(q)}{dmg ? ` · ${dmg} damaged` : ''}</small><small>Water today {n0(w.today)} L{w.avg ? ` · usual ${n0(w.avg)} L/day` : ''}</small></div>
+        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
+          <div className="mid"><b>{h.name}<Opens /></b><small>{n0(hens)} hens · {mix(q)}{dmg ? ` · ${dmg} damaged` : ''}</small><small>Water today {n0(w.today)} L{w.avg ? ` · usual ${n0(w.avg)} L/day` : ''}</small></div>
           <div className="end">{eggs(laid)}<small>{hens ? pct(laid / hens) : '–'} so far</small></div></div>; })}</div></Card>
       <TankCard D={D} actions={<button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Record tank level</button>} />
     </div>
@@ -145,8 +146,8 @@ export function Water({ D, version }: ViewProps) {
       <TankCard D={D} />
       <Card title="Drinking by house" aside={<span className="muted">yesterday vs 7-day average</span>}><div className="list">{D.houses.map((h, i) => {
         const w = waterTrend(D, h.id), hens = hensNow(D, h.id);
-        return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="drop" /></span>
-          <div className="mid"><b>{h.name}</b><small>{hens ? `${n0((w.yesterday / hens) * 1000)} ml per bird` : ''}{w.avg ? ` · average ${n0(w.avg)} L` : ''}</small><small>Today so far {n0(w.today)} L</small></div>
+        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="drop" /></span>
+          <div className="mid"><b>{h.name}<Opens /></b><small>{hens ? `${n0((w.yesterday / hens) * 1000)} ml per bird` : ''}{w.avg ? ` · average ${n0(w.avg)} L` : ''}</small><small>Today so far {n0(w.today)} L</small></div>
           <div className="end">{n0(w.yesterday)} L<small>{w.days >= 3 ? <Delta a={w.yesterday} b={w.avg} /> : 'building history'}</small></div></div>; })}</div>
         <div className="ok-line" style={{ background: 'var(--surface-2)' }}><Icon name="pulse" />Water to feed, last 7 days: {ratio ? `${ratio.toFixed(2)} L per kg` : 'not enough records'} (normal {s.water_ratio_min}–{s.water_ratio_max})</div>
       </Card>
@@ -167,7 +168,7 @@ export function Health({ D }: ViewProps) {
     <Card title="Flock health" aside={canEnter(D) ? <button className="lnk" onClick={() => ui.openForm(mortForm(D))}><Icon name="bird" />Record mortality</button> : undefined}><div className="tblw"><table>
       <thead><tr><th>House</th><th>Hens</th><th>Age</th><th>Lay 7d</th><th>Expected</th><th>Water/bird</th><th>Deaths 30d</th></tr></thead>
       <tbody>{D.houses.filter((h) => h.birds_at_start > 0).map((h) => { const lay = layRate(D, W, h.id), hens = hensNow(D, h.id), wpb = hens ? (waterOn(D, W, h.id) / 7 / hens) * 1000 : NaN;
-        return <tr key={h.id}><td>{h.name}</td><td>{n0(hens)}</td><td>{houseAge(D, h)} wks</td>
+        return <tr key={h.id} {...rowTap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body))}><td>{h.name}</td><td>{n0(hens)}</td><td>{houseAge(D, h)} wks</td>
           <td><span className={`chip ${lay < h.expected_lay - 0.04 ? 'sev-orange' : 'sev-ok'}`}>{pct(lay)}</span></td><td>{pct(h.expected_lay, 0)}</td>
           <td>{Number.isFinite(wpb) && wpb > 0 ? `${n0(wpb)} ml` : '–'}</td><td>{deaths(D, M, h.id)}</td></tr>; })}</tbody></table></div></Card>
     <HousesFlocks D={D} />
