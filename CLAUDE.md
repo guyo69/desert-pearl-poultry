@@ -203,6 +203,12 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Cards open their detail** (`src/views/details.tsx`, `tap()` and `Opens` in `ui/widgets.tsx`): on Overview every figure opens its breakdown (eggs by house and the last 7 days, lay rate by house, sales by sales point and how they were paid, total funds by account, water by house), Feed and Water tank open their screens, Needs attention opens Alerts, each sales point opens its day (stock, the day's eggs, payments, cash, deliveries on the way, customers who owe). Money's four account cards open cash by place or the account day by day; the Stock and Money tables' rows open the place; house rows (Alerts, the production clerk's home, Water, Flock health) open the house's week. A detail inside a detail opens too. Read only. Cards that open carry a small arrow and answer Enter.
 - **Container transform** (`src/ui/motion.ts`): the last tap is kept for a moment (`startOrigins`, `takeOrigin`). A form or a detail grows out of the card or tile that opened it and closes back into it (`growFrom`, `shrinkTo`, in `UIProvider`); a screen opens out of the tab or card that led to it (`revealFrom`, in `Shell`). Off with reduced motion; with no tap to grow from, the sheet slides up as before.
 
+## Farm sky (5 Dec 2026)
+
+- **The background follows the farm's day in Nairobi** (`src/lib/sky.ts`, `src/ui/Sky.tsx`, chosen by the client from four directions): night until about 05:30, dawn around collection time, full day at the counters, dusk at close, night from about 19:30, blended minute by minute. The sun rises at about 06:30 and sets at about 18:45 along an arc; the moon and stars come out at night (stars only in dark mode). Nairobi time whatever the phone's time zone.
+- Light mode keeps the sky light enough for dark text and dark mode dark enough for light text, at every minute (`tests/sky.test.ts` checks contrast and smoothness over the whole day).
+- One fixed layer behind every signed-in screen; the sky fades into the page colour two thirds of the way down. Clouds move by transform only (nothing blurred is animated), the colours are repainted once a minute, the clouds stop when the app is in the background (`html[data-bg-paused]`) and stand still with reduced motion. Cards, tiles and figures are 90% opaque so the sky shows through softly, with no blur behind scrolling content.
+
 ## Open items
 
 - **Tank size:** set to 12,000 L (read full on 3 Dec 2026).

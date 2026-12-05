@@ -828,3 +828,30 @@ tr.tap td:first-child{position:relative}
 .detail .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 .detail .kpi{background:var(--inset);box-shadow:none}
 @media (prefers-reduced-motion:reduce){.tap,.opens{transition:none}.tap:active{transform:none}}
+
+/* Farm sky (5 Dec 2026): the background follows the farm's day in Nairobi (ui/Sky.tsx, lib/sky.ts).
+   Colours come in as --skl-* (light) and --skd-* (dark); the clouds move by transform only. */
+html{background:var(--bg)}
+body{background:transparent}
+.sky{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+  --sk-top:var(--skl-top,var(--bg));--sk-mid:var(--skl-mid,var(--bg));--sk-glow:var(--skl-glow,#fff);--sk-cloud:var(--skl-cloud,#fff);--sk-star:var(--skl-star,#888);--sk-stars-a:0;--sk-moon:#ffffff;
+  background:linear-gradient(180deg,var(--sk-top) 0,var(--sk-mid) 36vh,var(--bg) 68vh)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sky{--sk-top:var(--skd-top,var(--bg));--sk-mid:var(--skd-mid,var(--bg));--sk-glow:var(--skd-glow,#fff);--sk-cloud:var(--skd-cloud,#223);--sk-star:var(--skd-star,#ccd);--sk-stars-a:1;--sk-moon:#e6ecff}}
+:root[data-theme="dark"] .sky{--sk-top:var(--skd-top,var(--bg));--sk-mid:var(--skd-mid,var(--bg));--sk-glow:var(--skd-glow,#fff);--sk-cloud:var(--skd-cloud,#223);--sk-star:var(--skd-star,#ccd);--sk-stars-a:1;--sk-moon:#e6ecff}
+.sky-box{position:absolute;inset:0 0 auto;height:62vh}
+.sky i{position:absolute;display:block}
+.sky-stars{inset:0;opacity:calc(var(--sk-night,0) * var(--sk-stars-a))}
+.sky-sun{left:var(--sun-x,-50%);top:var(--sun-y,120%);width:46vmin;height:46vmin;margin:-23vmin 0 0 -23vmin;border-radius:50%;opacity:var(--sun-on,0);
+  background:radial-gradient(circle,var(--sk-glow) 0 13%,color-mix(in srgb,var(--sk-glow) 42%,transparent) 27%,transparent 68%)}
+.sky-moon{left:var(--moon-x,-50%);top:var(--moon-y,120%);width:22vmin;height:22vmin;margin:-11vmin 0 0 -11vmin;border-radius:50%;opacity:calc(var(--moon-on,0) * (.35 + var(--sk-night,0) * .65));
+  background:radial-gradient(circle,var(--sk-moon) 0 12%,color-mix(in srgb,var(--sk-moon) 30%,transparent) 22%,transparent 64%)}
+.sky-cloud{left:0;width:70vw;height:15vh;border-radius:50%;background:radial-gradient(closest-side,var(--sk-cloud),transparent);opacity:calc(.8 - var(--sk-night,0) * .5);
+  animation:skyCloud 120s linear infinite;will-change:transform}
+.sky-cloud.c1{top:7%}
+.sky-cloud.c2{top:19%;width:52vw;height:11vh;animation-duration:170s;animation-delay:-70s}
+.sky-cloud.c3{top:32%;width:86vw;height:13vh;animation-duration:220s;animation-delay:-150s;opacity:calc(.55 - var(--sk-night,0) * .35)}
+@keyframes skyCloud{from{transform:translateX(-90vw)}to{transform:translateX(110vw)}}
+html[data-bg-paused] .sky *{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.sky *{animation:none!important}.sky-cloud.c1{transform:translateX(5vw)}.sky-cloud.c2{transform:translateX(45vw)}.sky-cloud.c3{transform:translateX(15vw)}}
+/* the sky shows softly through the cards (no blur behind scrolling content) */
+.card,.kpi,.acc,.tile{background:color-mix(in srgb,var(--surface) 90%,transparent)}
