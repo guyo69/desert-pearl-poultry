@@ -208,8 +208,7 @@ export function Report({ D, version }: ViewProps) {
   const SEVC: Record<string, Parameters<typeof sevVar>[0]> = { red: 'red', orange: 'orange', amber: 'amber', info: 'info', ok: 'ok' };
   return <div className="rep">
     <Card>
-      <div className="rep-eyebrow">Weekly farm report</div>
-      <h2>Desert Pearl Ventures · Tuala Farm Fresh Eggs</h2>
+      <h2>Weekly farm report</h2>
       <div className="rep-meta">
         <span><b>Period</b>{W.period}</span><span><b>Prepared</b>{dlabel(D.today)}</span>
         {W.coverage && <span><b>Records entered</b>{W.coverage.pct}% ({W.coverage.entered} of {W.coverage.expected})</span>}

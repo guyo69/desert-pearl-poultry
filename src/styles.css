@@ -216,7 +216,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:10px 8px;text-align:right;border-bottom:.5px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left;padding-left:0}
 th:last-child,td:last-child{padding-right:0}
-th{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+th{font-size:12px;font-weight:600;color:var(--muted);}
 tbody tr:last-child td{border-bottom:0}
 tfoot td{font-weight:700;border-top:.5px solid var(--line-strong);border-bottom:0}
 .locdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px}
@@ -270,7 +270,7 @@ tfoot td{font-weight:700;border-top:.5px solid var(--line-strong);border-bottom:
 .tc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
 .tc-head{flex:1;min-width:0;min-height:84px}
 .tc-seg{flex:none}
-.tc-kicker{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.tc-kicker{font-size:12px;font-weight:600;color:var(--muted);}
 .tc-big{font-family:var(--font-round);font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
 .tc-none{font-family:var(--font);font-size:20px;font-weight:600;color:var(--faint);letter-spacing:-.02em}
 .tc-unit{font-family:var(--font);font-size:15px;font-weight:500;color:var(--muted);letter-spacing:-.01em;margin-left:5px}
@@ -370,7 +370,7 @@ tfoot td{font-weight:700;border-top:.5px solid var(--line-strong);border-bottom:
 .login h1{font-size:30px;font-weight:700;letter-spacing:-.03em}
 .login .hero p{margin:10px 0 0;color:var(--muted);font-size:16px}
 .login .body{padding-block:8px 40px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
-.login h2{font-size:13px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin:22px 0 7px 16px;font-weight:500}
+.login h2{font-size:13px;color:var(--muted);margin:22px 0 7px 16px;font-weight:500}
 .roles{display:flex;flex-direction:column;background:var(--surface);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
 .role{display:flex;align-items:center;gap:12px;padding:10px 16px;border:0;background:none;text-align:left;position:relative;min-height:58px;transition:background .15s}
 .role+.role::before{content:"";position:absolute;top:0;left:62px;right:0;border-top:.5px solid var(--line)}
@@ -427,7 +427,7 @@ tfoot td{font-weight:700;border-top:.5px solid var(--line-strong);border-bottom:
 .seclog .li .mid small.ua{font-size:12px}
 .sec-bad{color:var(--f-none)}
 .more-btn{align-self:center}
-.day-head{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:10px 2px 2px}
+.day-head{font-size:12px;font-weight:700;color:var(--muted);padding:10px 2px 2px}
 .day-head:first-child{padding-top:0}
 .void{opacity:.5}
 
@@ -435,7 +435,7 @@ tfoot td{font-weight:700;border-top:.5px solid var(--line-strong);border-bottom:
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 .medgroup+.medgroup{margin-top:10px}
-.medgroup h4{margin:4px 0 2px;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+.medgroup h4{margin:4px 0 2px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .calc .dest{margin-top:4px}
 .calc .dest b{font-size:15px}
 
@@ -516,11 +516,10 @@ select,select option,select optgroup{background-color:var(--surface);color:var(-
 
 /* the weekly report */
 .rep{display:flex;flex-direction:column;gap:16px}
-.rep-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--accent)}
-.rep h2{margin-top:6px}
+.rep h2{margin-top:0}
 .rep-meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin:12px 0 4px;padding:10px 0;border-top:.5px solid var(--line);border-bottom:.5px solid var(--line);font-size:14px}
 .rep-meta span{display:flex;flex-direction:column;min-width:0}
-.rep-meta b{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.rep-meta b{font-size:11.5px;color:var(--muted);font-weight:600}
 .rep .lead+.lead{margin-top:6px}
 .finding b .area{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);background:var(--fill);border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:2px;white-space:nowrap}
 .finding .todo{display:flex;gap:6px;align-items:flex-start;margin-top:6px;color:var(--fg);font-size:14px;font-weight:500}
@@ -570,7 +569,7 @@ select,select option,select optgroup{background-color:var(--surface);color:var(-
 .search-in{padding-left:12px}
 .search-in svg{color:var(--muted)}
 .search-ideas{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.search-g h4{margin:4px 0 2px;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.search-g h4{margin:4px 0 2px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .search-hit{width:100%;border:0;background:none;text-align:left;border-radius:12px;padding:8px;color:var(--fg)}
 .search-hit::before{display:none}
 .search-hit.sel{background:var(--fill)}
@@ -855,3 +854,12 @@ html[data-bg-paused] .sky *{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.sky *{animation:none!important}.sky-cloud.c1{transform:translateX(5vw)}.sky-cloud.c2{transform:translateX(45vw)}.sky-cloud.c3{transform:translateX(15vw)}}
 /* the sky shows softly through the cards (no blur behind scrolling content) */
 .card,.kpi,.acc,.tile{background:color-mix(in srgb,var(--surface) 90%,transparent)}
+
+/* no eyebrows (5 Dec 2026): labels are sentence case at normal tracking, and a title carries its own name */
+.tc-kicker,.rep-meta b,.login h2{text-transform:none;letter-spacing:-.005em}
+.tc-kicker{font-size:13px;font-weight:600}
+.rep-meta b{font-size:12.5px;font-weight:600}
+.login h2{font-size:14px;font-weight:600}
+/* text that sits straight on the farm sky keeps a soft halo of the page colour, so a star, cloud or the sun's glow never sits hard behind it */
+.sample h2,.sample .muted,.sample>div>div{text-shadow:0 0 3px var(--bg),0 0 10px var(--bg),0 0 18px var(--bg)}
+.sample .muted{color:color-mix(in srgb,var(--fg) 76%,var(--bg))}

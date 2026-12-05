@@ -62,7 +62,8 @@ export function skyAt(d: Date): SkyState {
   const light = mixSet(PALETTE[p0].light, PALETTE[p1].light, t), dark = mixSet(PALETTE[p0].dark, PALETTE[p1].dark, t);
   // night: full from 19:30 to 05:30, fading across dawn and dusk
   const night = m < 330 || m >= 1170 ? 1 : m < 420 ? 1 - (m - 330) / 90 : m >= 1080 ? (m - 1080) / 90 : 0;
-  const arc = (f: number) => ({ x: 8 + f * 84, y: 62 - Math.sin(Math.PI * f) * 52 });
+  // the sun and moon travel across the right part of the sky, clear of the screen titles on the left
+  const arc = (f: number) => ({ x: 64 + f * 32, y: 62 - Math.sin(Math.PI * f) * 52 });
   const sun = m >= SUNRISE - 15 && m <= SUNSET + 15 ? arc(Math.min(1, Math.max(0, (m - SUNRISE) / (SUNSET - SUNRISE)))) : null;
   const sinceSet = (m - SUNSET + 1440) % 1440, nightLen = 1440 - (SUNSET - SUNRISE);
   const moon = sinceSet <= nightLen ? arc(sinceSet / nightLen) : null;

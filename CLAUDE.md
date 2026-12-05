@@ -205,9 +205,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 
 ## Farm sky (5 Dec 2026)
 
-- **The background follows the farm's day in Nairobi** (`src/lib/sky.ts`, `src/ui/Sky.tsx`, chosen by the client from four directions): night until about 05:30, dawn around collection time, full day at the counters, dusk at close, night from about 19:30, blended minute by minute. The sun rises at about 06:30 and sets at about 18:45 along an arc; the moon and stars come out at night (stars only in dark mode). Nairobi time whatever the phone's time zone.
+- **The background follows the farm's day in Nairobi** (`src/lib/sky.ts`, `src/ui/Sky.tsx`, chosen by the client from four directions): night until about 05:30, dawn around collection time, full day at the counters, dusk at close, night from about 19:30, blended minute by minute. The sun rises at about 06:30 and sets at about 18:45 along an arc across the right part of the sky (x 64 to 96%), so it never sits behind the screen titles on the left; the moon follows the same arc at night. Stars only in dark mode, kept to the right and to the strip behind the top bar. Nairobi time whatever the phone's time zone.
 - Light mode keeps the sky light enough for dark text and dark mode dark enough for light text, at every minute (`tests/sky.test.ts` checks contrast and smoothness over the whole day).
 - One fixed layer behind every signed-in screen; the sky fades into the page colour two thirds of the way down. Clouds move by transform only (nothing blurred is animated), the colours are repainted once a minute, the clouds stop when the app is in the background (`html[data-bg-paused]`) and stand still with reduced motion. Cards, tiles and figures are 90% opaque so the sky shows through softly, with no blur behind scrolling content.
+- **Readability on the sky:** the title and subtitle that sit straight on the sky (`.sample`) carry a soft halo of the page colour, and the subtitle is a little darker than other muted text. Measured over the rendered sky every hour at 390 px and 1280 px: titles at least 10.4:1 (light) and 12.3:1 (dark), subtitles at least 5.2:1 and 6.7:1.
+- **No eyebrows:** no small uppercase, wide-tracked label above or beside a title. Section labels, table heads and chart kickers are sentence case at normal tracking (12.5 to 13 px, weight 600), and a title names its own screen (the weekly report is just "Weekly farm report"). Keep it that way when adding screens.
 
 ## Open items
 

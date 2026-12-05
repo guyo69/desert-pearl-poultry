@@ -9,7 +9,9 @@ import { skyAt } from '../lib/sky';
 /** Fixed star positions (the same on every phone), drawn once as one background. */
 const STARS = (() => {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  return Array.from({ length: 42 }, () => `radial-gradient(${r() < 0.2 ? 1.6 : 1}px ${r() < 0.2 ? 1.6 : 1}px at ${(r() * 100).toFixed(1)}% ${(r() * 46).toFixed(1)}%, var(--sk-star) 99%, transparent)`).join(',');
+  // stars stay off the left of the sky, where the screen titles sit, except in the strip behind the top bar
+  const star = (x: number, y: number) => { const z = r() < 0.2 ? 1.6 : 1; return `radial-gradient(${z}px ${z}px at ${x.toFixed(1)}% ${y.toFixed(1)}%, var(--sk-star) 99%, transparent)`; };
+  return [...Array.from({ length: 34 }, () => star(60 + r() * 40, r() * 46)), ...Array.from({ length: 10 }, () => star(r() * 60, r() * 7))].join(',');
 })();
 
 export function Sky({ now }: { now?: () => Date }) {

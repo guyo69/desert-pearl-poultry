@@ -25,7 +25,7 @@ describe('farm sky', () => {
   });
   it('puts the sun up by day and the moon up by night', () => {
     const noon = skyAt(at('12:30')), night = skyAt(at('00:00'));
-    expect(noon.sun).not.toBeNull(); expect(noon.sun!.y).toBeLessThan(15); expect(Math.abs(noon.sun!.x - 50)).toBeLessThan(6);
+    expect(noon.sun).not.toBeNull(); expect(noon.sun!.y).toBeLessThan(15); expect(noon.sun!.x).toBeGreaterThan(64);
     expect(noon.moon).toBeNull(); expect(noon.night).toBe(0);
     expect(night.sun).toBeNull(); expect(night.moon).not.toBeNull(); expect(night.night).toBe(1);
     expect(skyAt(at('06:15')).sun!.y).toBeGreaterThan(55);   // low at sunrise
