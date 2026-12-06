@@ -1022,7 +1022,9 @@ export function breakageForm(D: Dashboard, loc: string): FormSpec {
 export function saleForm(D: Dashboard, loc: string): FormSpec {
   const st = stockNow(D, loc), s = D.settings;
   const list = (v: V) => priceOf(D, gradesOf(v));
-  const due = (v: V) => (v.agreed > 0 ? v.agreed : list(v));
+  // a different price is asked per tray (6 Dec 2026): a total typed here was taken for one tray's price
+  const due = (v: V) => (v.tray_price > 0 ? Math.round((tot(gradesOf(v)) / 30) * v.tray_price) : list(v));
+  const trays = (v: V) => { const p = tot(gradesOf(v)); return `${eggs(p)}${p % 30 ? ` (${(p / 30).toFixed(1)} trays)` : ''}`; };
   return {
     again: true,
     title: 'Record sale',
@@ -1030,7 +1032,7 @@ export function saleForm(D: Dashboard, loc: string): FormSpec {
       ...dateFields(D),
       ...gradeFields('', { hint: { N: `On the shelf: ${eggs(st.n)} · ${n0(s.tray_n)} a tray, ${s.pc_n} a piece`, B: `On the shelf: ${eggs(st.b)} · ${n0(s.tray_b)} a tray, ${s.pc_b} a piece`,
                                    C: `On the shelf: ${eggs(st.c)} · ${n0(s.tray_c)} a tray, ${s.pc_c} a piece` } }),
-      { type: 'num', id: 'agreed', label: 'Agreed price (only if different)', suffix: 'KES', hint: 'Leave blank to charge the list price.' },
+      { type: 'num', id: 'tray_price', label: 'Price per tray (only if different)', suffix: 'KES', hint: `Leave blank for the list price: ${n0(s.tray_n)} a tray, cracked ${n0(s.tray_c)}.` },
       { type: 'step', title: 'How did the customer pay?', live: true, quick: true, fields: [
         { type: 'pair', fields: [{ type: 'num', id: 'cash', label: 'Cash', suffix: 'KES' }, { type: 'num', id: 'till', label: 'M-Pesa Till', suffix: 'KES' }] },
         { type: 'pair', fields: [{ type: 'num', id: 'paybill', label: 'M-Pesa Paybill', suffix: 'KES' }, { type: 'num', id: 'credit', label: 'Credit (pays later)', suffix: 'KES' }] }] },
@@ -1039,7 +1041,9 @@ export function saleForm(D: Dashboard, loc: string): FormSpec {
     calc: (v) => { const d = due(v), paid = v.cash + v.till + v.paybill + (v.credit || 0), rem = d - paid, o = over(gradesOf(v), st); return <>
       {o && <Bad l={o} r="Check" />}
       <div><span>Amount due</span><b className="big">{kes(d)}</b></div>
-      {v.agreed > 0 && v.agreed !== list(v) && <Row l="List price" r={`${kes(list(v))} (${v.agreed < list(v) ? 'discount' : 'premium'} ${kes(Math.abs(list(v) - v.agreed))})`} />}
+      {v.tray_price > 0 && d > 0 && <Row l={`${trays(v)} at ${kes(v.tray_price)} a tray`} r={kes(d)} />}
+      {v.tray_price > 0 && d !== list(v) && <Row l="List price" r={`${kes(list(v))} (${d < list(v) ? 'discount' : 'premium'} ${kes(Math.abs(list(v) - d))})`} />}
+      {v.tray_price > 0 && d > 0 && d < list(v) / 2 && <Bad l="Less than half the list price" r="Check the price is for one tray" />}
       {d === 0 && paid === 0 ? <div><span className="muted">Enter the eggs sold, then how the customer paid</span></div>
         : d > 0 && rem === 0 ? <Ok>Payments add up to {kes(paid)}{v.credit > 0 ? `, ${kes(v.credit)} on credit` : ''}</Ok> : <Bad l={rem > 0 ? 'Still to allocate' : 'Over-allocated'} r={kes(Math.abs(rem))} />}
       {v.credit > 0 && !String(v.customer ?? '').trim() && <Bad l="Credit needs the customer's name" r="Add the name" />}</>; },
@@ -1052,7 +1056,7 @@ export function saleForm(D: Dashboard, loc: string): FormSpec {
       if (paid !== d) throw new Error(`Payments (${kes(paid)}) must equal the amount due (${kes(d)}).`);
       if (credit > 0 && !String(v.customer ?? '').trim()) throw new Error('Enter the name of the customer who will pay later.');
       await rpc('rpc_sale_with_credit', { p_loc: loc, p_n: q.n, p_j: q.j, p_c: q.c, p_cash: v.cash, p_till: v.till, p_paybill: v.paybill, p_credit: credit,
-        p_customer: String(v.customer ?? '').trim() || null, p_value: v.agreed > 0 ? v.agreed : null, p_date: dateArg(D, v) });
+        p_customer: String(v.customer ?? '').trim() || null, p_value: v.tray_price > 0 ? d : null, p_date: dateArg(D, v) });
       return `Sale of ${kes(d)} saved${credit > 0 ? `, ${kes(credit)} on credit to ${String(v.customer).trim()}` : ''}${onDay(D, v)}.`;
     },
   };
@@ -1240,20 +1244,17 @@ const outcome = (d: number, cash?: number | null) => {
   if (cash != null) m.push(cash ? `cash ${cash < 0 ? 'short' : 'over'} by ${kes(Math.abs(cash))}` : 'cash matches');
   return m.join(', ') + ((d || cash) ? '. The farm manager can see it.' : '.');
 };
-export function countForm(_D: Dashboard, loc: string, kind: 'open' | 'close'): FormSpec {
+/** Close the day: the one count a day (6 Dec 2026). The next day opens with this count. */
+export function countForm(_D: Dashboard, loc: string): FormSpec {
   const fields: Field[] = [...gradeFields('')];
-  if (kind === 'close') fields.push({ type: 'num', id: 'cash', label: 'Cash in the drawer', suffix: 'KES', hint: 'Count the notes and coins, then enter the total.' });
+  fields.push({ type: 'num', id: 'cash', label: 'Cash in the drawer', suffix: 'KES', hint: 'Count the notes and coins, then enter the total.' });
   return {
-    title: kind === 'open' ? 'Opening count' : 'Close the day',
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{kind === 'open' ? 'Count the trays on the shelf and enter what you see.' : 'Count the eggs left and the cash in the drawer, then enter what you see.'}</p>,
-    fields, submit: kind === 'open' ? 'Open the day' : 'Close the day',
-    calc: (v) => countedRows(gradesOf(v), kind === 'close' ? v.cash : undefined),
+    title: 'Close the day',
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the eggs left and the cash in the drawer, then enter what you see. Tomorrow starts from this count.</p>,
+    fields, submit: 'Close the day',
+    calc: (v) => countedRows(gradesOf(v), v.cash),
     onSubmit: async (v) => {
       const q = gradesOf(v);
-      if (kind === 'open') {
-        const r = await rpc<{ adj_n: number; adj_b: number; adj_c: number; adj_j: number }>('rpc_count_stock', { p_loc: loc, p_kind: 'open', p_n: q.n, p_b: q.b, p_j: q.j, p_c: q.c });
-        return `Day opened: ${outcome(r.adj_n + r.adj_b + r.adj_c + r.adj_j)}`;
-      }
       const r = await rpc<{ closing: { adj_n: number; adj_b: number; adj_c: number; adj_j: number }; cash: { diff: number } }>('rpc_shop_day',
         { p_loc: loc, p_date: null, p: { closing: q, cash_counted: v.cash } });
       return `Day closed: ${outcome(r.closing.adj_n + r.closing.adj_b + r.closing.adj_c + r.closing.adj_j, r.cash?.diff ?? 0)}`;

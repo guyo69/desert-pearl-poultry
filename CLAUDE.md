@@ -211,7 +211,16 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Readability on the sky:** the title and subtitle that sit straight on the sky (`.sample`) carry a soft halo of the page colour, and the subtitle is a little darker than other muted text. Measured over the rendered sky every hour at 390 px and 1280 px: titles at least 10.4:1 (light) and 12.3:1 (dark), subtitles at least 5.2:1 and 6.7:1.
 - **No eyebrows:** no small uppercase, wide-tracked label above or beside a title. Section labels, table heads and chart kickers are sentence case at normal tracking (12.5 to 13 px, weight 600), and a title names its own screen (the weekly report is just "Weekly farm report"). Keep it that way when adding screens.
 
+## One count a day, and counts in plain words (6 Dec 2026, migration 35)
+
+- **One stock check a day, at closing.** The day opens with yesterday's closing count. There is no opening count step, button, alert or morning reminder any more (`completeness` no longer expects it; `reminders` sends the sales points nothing in the morning). Opening counts already entered stay in the history.
+- **A count reads in words** (`describe` in `src/views/common.tsx`): "Should have 868 tr · Counted 863 tr 5 pc · Short 4 tr 25 pc". Should have is what the app had (counted less the variance, starting stock included). Each grade that is off is listed underneath ("Normal: 14 tr 15 pc over · Cracked: 19 tr 10 pc short"), so two opposite differences are never hidden in one net figure. When the count before was not yesterday's closing, the row says "Since the last count on Thu 3 Dec" (`rpc_count_trail`, only the places a person may see).
+- **Cash counts read the same way**: "Should have KES 437 · Counted KES 4,029 · Over KES 3,592", with the counted cash on the right. The cash book's correction (money_moves kind `variance` with a `cash_count_id`) is part of the count and is not shown as its own row in the activity log; correcting the count corrects it.
+- **A different sale price is asked per tray** ("Price per tray (only if different)"): the total is the trays sold times that price. On 5 Dec a one-tray price was typed as the total of a 9-tray sale, which made the cash look KES 3,592 over. The form warns when the total is under half the list price.
+
 ## Open items
+
+- **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
 
 - **Tank size:** set to 12,000 L (read full on 3 Dec 2026).
 - **Lay rates:** both houses have expected lay at 100%. The report now uses the breed guide instead, and says so; set a realistic target with Edit flock. Both flocks are about 110 weeks old (placed Dec 2024 and Jan 2025 at 12 and 14 weeks); set their breed too.

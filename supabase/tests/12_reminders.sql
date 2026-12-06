@@ -4,11 +4,9 @@ set client_min_messages = warning;
 delete from notification_reads; delete from notifications where kind in ('reminder', 'day_close');   -- 01_flows already ran them once today
 do $$ declare t date := biz_today(); n int; begin
   n := reminders('morning');
-  -- every open sales point without an opening count got one reminder, the others none
-  assert not exists (select 1 from locations l where l.kind <> 'van' and not _closed_on(l.id, t)
-                      and (exists (select 1 from stock_counts c where c.location_id = l.id and c.d = t and c.kind in ('open', 'opening_balance') and c.voided_at is null))
-                        = exists (select 1 from notifications x where x.dedupe_key = format('rem:morning:%s:%s', t, l.id))), 'opening reminders only where needed';
-  assert (select to_roles::text from notifications where dedupe_key like 'rem:morning:%' and location_id = 'TUALA' limit 1) is distinct from '{owner}', 'sent to the sales point';
+  -- one check a day (6 Dec 2026): the sales points get no morning reminder to count
+  assert not exists (select 1 from notifications x join locations l on l.id = x.location_id
+                      where l.kind <> 'van' and x.dedupe_key = format('rem:morning:%s:%s', t, l.id)), 'no opening count reminders';
   assert reminders('morning') = 0, 'not twice';
   n := reminders('evening');
   assert not exists (select 1 from locations l where l.kind <> 'van' and not _closed_on(l.id, t)

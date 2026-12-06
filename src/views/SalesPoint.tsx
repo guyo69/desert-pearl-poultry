@@ -84,7 +84,7 @@ function OutletToday(p: ViewProps) {
       <Tile icon="cash" label="Credit paid" work="sell" onClick={() => ui.openForm(creditPaidForm(D, loc))} />
       <Tile icon="wallet" label="Expense" work="spend" onClick={() => ui.openForm(expenseForm(D, loc, false))} />
       <Tile icon="swap" label="Move money" work="spend" onClick={() => ui.openForm(moveForm(D, loc))} />
-      <Tile icon="count" label={closed ? 'Closed ✓' : 'Close the day'} work="check" onClick={() => ui.openForm(countForm(D, loc, 'close'))} />
+      <Tile icon="count" label={closed ? 'Closed ✓' : 'Close the day'} work="check" onClick={() => ui.openForm(countForm(D, loc))} />
     </div>
     {A.length > 0 && <Card title="For your attention"><AlertList list={A} /></Card>}
   </>;
@@ -123,8 +123,7 @@ function OutletStock(p: ViewProps) {
       <div className="tblw"><table><thead><tr><th></th><th>Normal</th><th>Jumbo</th><th>Cracked</th></tr></thead>
         <tbody>{row('Opening', L.open)}{loc === 'FARM' && row('+ Collected', L.coll, '+')}{row('+ Received', L.recv, '+')}{row('− Sent', L.out, '−')}{row('− Given away', L.iss, '−')}{row('− Sold', L.sold, '−')}{row('− Damaged', L.brk, '−')}{row('± Count variance', L.adj)}</tbody>
         <tfoot>{row('On hand (expected)', L.close)}</tfoot></table></div>
-      <div className="row-btns" style={{ marginTop: 12 }}><button className="btn sm alt" onClick={() => ui.openForm(countForm(D, loc, 'open'))}><Icon name="count" />Opening count</button>
-        <button className="btn sm" onClick={() => ui.openForm(countForm(D, loc, 'close'))}><Icon name="count" />Close the day</button>
+      <div className="row-btns" style={{ marginTop: 12 }}><button className="btn sm" onClick={() => ui.openForm(countForm(D, loc))}><Icon name="count" />Close the day</button>
         <button className="btn sm alt" onClick={() => ui.openForm(dispatchForm(D, loc))}><Icon name="truck" />Send eggs</button>
         <button className="btn sm alt" onClick={() => ui.openForm(issueForm(D, loc))}><Icon name="box" />Eggs given away</button>
         <button className="btn sm alt" onClick={() => ui.openForm(shopDayForm(D, loc))}><Icon name="list" />Daily stock sheet</button></div></Card>

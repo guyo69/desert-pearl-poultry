@@ -50,7 +50,7 @@ const has = (D: Dashboard, loc: string, day: string, kind: string) => D.stock_da
 
 /**
  * Production clerk: the order the farm day is usually done in. Since 24 Nov
- * 2026 the production clerk also runs the farm counter (opening count, sales,
+ * 2026 the production clerk also runs the farm counter (sales,
  * closing count at FARM) and records the feed each house ate.
  */
 export function ClerkSteps({ D }: { D: Dashboard }) {
@@ -62,22 +62,17 @@ export function ClerkSteps({ D }: { D: Dashboard }) {
   const sent = has(D, 'FARM', t, 'out');
   const pendFeed = (D.store_pending ?? []).filter((x) => x.kind === 'feed');
   const farm = D.locations.find((l) => l.id === 'FARM');
-  const opened = D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'open');
   const closed = D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'close');
-  const s = salesOn(D, [t], 'FARM'), resting = !!farm && closedToday(D, farm) && !opened && !s.cnt;
-  const counter: Step[] = farm ? [
-    { label: 'Open the farm counter', detail: opened ? 'Done: the counter started from a real count' : resting ? 'Closed today: open it only if you trade' : 'Count the eggs at the counter before the first sale',
-      done: opened, optional: resting, go: opened ? undefined : () => ui.openForm(countForm(D, 'FARM', 'open')), act: 'Count', work: 'check', icon: 'count' },
-  ] : [];
+  // one check a day (6 Dec 2026): the counter opens with yesterday's closing count, so nothing to count in the morning
+  const s = salesOn(D, [t], 'FARM'), resting = !!farm && closedToday(D, farm) && !s.cnt;
   const counterEnd: Step[] = farm ? [
     { label: 'Sales at the counter', detail: s.cnt ? `${s.cnt} sale${s.cnt === 1 ? '' : 's'} · ${eggs(s.pcs)}` : 'Record each sale as it happens', done: s.cnt > 0, optional: true,
       go: () => ui.openForm(saleForm(D, 'FARM')), act: s.cnt ? 'New sale' : 'Record', work: 'sell', icon: 'receipt' },
     { label: 'Close the farm counter', detail: closed ? 'Closed: stock and cash counted' : 'Count the eggs left and the cash in the drawer', done: closed, optional: resting,
-      go: () => ui.openForm(countForm(D, 'FARM', 'close')), act: 'Close', work: 'check', icon: 'count' },
+      go: () => ui.openForm(countForm(D, 'FARM')), act: 'Close', work: 'check', icon: 'count' },
   ] : [];
   const steps: Step[] = [
     { label: 'Read the water tank', detail: tank && D.tank?.d === t ? `Read today: ${Math.round(tank.level * 100)}%` : 'First thing: how full is the tank?', done: D.tank?.d === t, go: () => ui.openForm(tankForm(D)), act: 'Read', work: 'check', icon: 'tank' },
-    ...counter,
     { label: 'Feed from the store', detail: pendFeed.length ? `${pendFeed.length} issue${pendFeed.length === 1 ? '' : 's'} to confirm: check what arrived` : feed > 0 ? `${(feed / D.settings.bag_kg).toFixed(1)} bags issued today, all confirmed` : 'The inventory clerk issues feed to you; confirm what arrives',
       done: feed > 0 && !pendFeed.length, go: pendFeed[0] ? () => ui.openForm(confirmIssueForm(D, pendFeed[0])) : undefined, act: 'Confirm', work: 'in', icon: 'sack' },
     { label: 'Read the water meters', detail: noWater.length ? `Still to read: ${noWater.map((h) => h.name).join(', ')}` : 'Every house read', done: !noWater.length, go: () => ui.openForm(waterMeterForm(D, noWater[0]?.id)), act: 'Read', work: 'check', icon: 'drop' },
@@ -141,19 +136,17 @@ export function VanSteps({ D, loc }: { D: Dashboard; loc: string }) {
 
 function OutletSteps({ D, loc }: { D: Dashboard; loc: string }) {
   const ui = useUI(), t = D.today;
-  const opened = D.counts_today.some((c) => c.location_id === loc && c.kind === 'open');
   const closed = D.counts_today.some((c) => c.location_id === loc && c.kind === 'close');
   const waiting = D.transit.filter((x) => x.to_loc === loc), s = salesOn(D, [t], loc);
   const l = D.locations.find((x) => x.id === loc);
   // on the regular closing day nothing is due unless they choose to trade
-  const resting = !!l && closedToday(D, l) && !opened && !s.cnt;
+  const resting = !!l && closedToday(D, l) && !s.cnt;
   const steps: Step[] = [
-    { label: 'Opening count', detail: opened ? 'Done: the day started from a real count' : 'Count the eggs on hand before selling', done: opened, go: opened ? undefined : () => ui.openForm(countForm(D, loc, 'open')), act: 'Count', work: 'check', icon: 'count' },
     { label: 'Eggs arrived', detail: waiting.length ? `${waiting.length} on the way: count what arrives and any damaged` : has(D, loc, t, 'recv') ? 'Counted in today' : 'Nothing on the way', done: !waiting.length,
       go: waiting[0] ? () => ui.openForm(receiveForm(D, waiting[0])) : undefined, act: 'Count them', work: 'in', icon: 'inbox' },
     { label: 'Sales', detail: s.cnt ? `${s.cnt} sale${s.cnt === 1 ? '' : 's'} · ${eggs(s.pcs)}` : 'Record each sale as it happens', done: s.cnt > 0, go: () => ui.openForm(saleForm(D, loc)), act: s.cnt ? 'New sale' : 'Record', work: 'sell', icon: 'receipt' },
     { label: 'Send eggs', detail: has(D, loc, t, 'out') ? 'Sent to another location today' : 'To another outlet or the van', done: has(D, loc, t, 'out'), optional: true, go: () => ui.openForm(dispatchForm(D, loc)), act: 'Send', work: 'out', icon: 'truck' },
-    { label: 'Close the day', detail: closed ? 'Closed: stock and cash counted' : 'Count the eggs left and the cash in the drawer', done: closed, go: () => ui.openForm(countForm(D, loc, 'close')), act: 'Close', work: 'check', icon: 'count' },
+    { label: 'Close the day', detail: closed ? 'Closed: stock and cash counted. Tomorrow starts from this count' : 'Count the eggs left and the cash in the drawer', done: closed, go: () => ui.openForm(countForm(D, loc)), act: 'Close', work: 'check', icon: 'count' },
   ];
   return <Steps D={D} title={resting ? 'Closed today: regular closing day' : "Today's steps"} steps={resting ? steps.map((x) => ({ ...x, optional: true })) : steps}
     aside={<button className="lnk" onClick={() => ui.openForm(shopDayForm(D, loc))}>Daily stock sheet</button>} />;

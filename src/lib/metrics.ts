@@ -278,10 +278,7 @@ export function alerts(D: Dashboard): Alert[] {
   // deliveries and counts
   for (const x of D.transit) A.push({ sev: 'info', icon: 'truck', loc: x.to_loc, to: ['owner', 'manager', 'pos'],
     title: `Delivery to ${locShort(D, x.to_loc)} not yet confirmed`, body: `${eggs(x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j)} sent from ${locShort(D, x.from_loc)} on ${dlabel(x.d)}.` });
-  if (s.go_live) for (const l of D.locations) {
-    if (l.kind !== 'van' && !closedToday(D, l) && !D.counts_today.some((c) => c.location_id === l.id && c.kind === 'open')) A.push({ sev: 'amber', icon: 'count', loc: l.id, to: ['owner', 'manager', 'pos'],
-      title: `${l.name}: opening count not done`, body: 'Count the eggs on hand before selling.' });
-  }
+  // no opening count alert: the day opens with yesterday's closing count (6 Dec 2026)
   // money
   const wk = range(addDays(D.today, -7), D.today);
   for (const v of D.money_daily.filter((r) => r.kind === 'variance' && wk.includes(r.d) && Math.abs(r.amount) >= s.cash_tol)) A.push({ sev: 'orange', icon: 'cash', to: ['owner'],

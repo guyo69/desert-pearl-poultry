@@ -17,7 +17,6 @@ export const TIPS: Record<Who, Tip[]> = {
   pos: [
     { id: 'pos.next', tab: 'today', target: 'next', title: 'Start here', text: 'The big button is the one thing to do now.' },
     { id: 'pos.steps', tab: 'today', target: 'steps', title: 'Your day, in order', text: 'Work down this list. Each step turns green when it is done.' },
-    { id: 'pos.open', tab: 'today', target: 'step:Opening count', title: 'Start with the opening count', text: 'Count the eggs on hand before the first sale.' },
     { id: 'pos.sale', tab: 'today', target: 'tile:Record sale', title: 'Record every sale', text: 'Cash, M-Pesa, Paybill or credit, as it happens.' },
     { id: 'pos.close', tab: 'today', target: 'step:Close the day', title: 'Close the day', text: 'At closing time, count the eggs left and the cash.' },
     { id: 'pos.week', tab: 'today', target: 'week', title: 'Your week', text: 'Each tick is a day with every step entered.' },
@@ -75,12 +74,11 @@ export interface Task { title: string; steps: string[]; action?: string; keyword
 
 export const TASKS: Record<Who, Task[]> = {
   pos: [
-    { title: 'Start the day', steps: ['Count the eggs on hand: normal, cracked and jumbo.', 'Save the opening count before the first sale.'], action: 'count_open', keywords: 'opening open morning' },
     { title: 'Eggs arrived', steps: ['When eggs arrive, open the delivery.', 'Count what came, and any damaged on the way.', 'Save. The difference stays on record.'], action: 'receive', keywords: 'arrive delivery stock in' },
     { title: 'Record a sale', steps: ['Enter the trays and pieces sold.', 'Split the money: cash, Till, Paybill or credit.', 'Credit needs the customer\'s name.'], action: 'sale', keywords: 'sell customer money mpesa till paybill credit' },
     { title: 'Credit paid back', steps: ['Choose the customer.', 'Enter the amount and how they paid.', 'Their oldest credit sales are cleared first.'], action: 'credit_paid', keywords: 'debt owe pay back' },
     { title: 'Damaged eggs', steps: ['Enter the broken or spoilt eggs and why.'], action: 'damaged', keywords: 'broken spoilt breakage loss' },
-    { title: 'Close the day', steps: ['Count the eggs left.', 'Count the cash in the drawer.', 'Bank the cash or move it to Paybill.'], action: 'count_close', keywords: 'closing evening end cash' },
+    { title: 'Close the day', steps: ['Count the eggs left.', 'Count the cash in the drawer.', 'Bank the cash or move it to Paybill.', 'This is the one count of the day. Tomorrow starts from it.'], action: 'count_close', keywords: 'closing evening end cash opening morning count' },
   ],
   van: [
     { title: 'Count your load', steps: ['At the farm, open the load waiting for you.', 'Count what was loaded and any damaged.'], action: 'receive', keywords: 'load morning farm' },
@@ -92,7 +90,6 @@ export const TASKS: Record<Who, Task[]> = {
   clerk: [
     { title: 'Read the water tank', steps: ['First thing in the morning, read the tank level.', 'Record a new reading after every refill.'], action: 'tank', keywords: 'water level morning' },
     { title: 'Confirm what the store issued', steps: ['When feed or medicine from the store reaches you, open it.', 'Enter what actually arrived. Say what happened if less.'], action: 'confirm', keywords: 'feed medicine store arrived' },
-    { title: 'Open the farm counter', steps: ['Count the eggs on hand at the counter.', 'Save the opening count before the first sale.'], action: 'count_open', keywords: 'opening open morning counter' },
     { title: 'Read the water meters', steps: ['Each house has its own meter. Read it in litres.', 'The app works out the litres drunk since the last reading.', 'The first reading of a meter starts it.'], action: 'water', keywords: 'litres drink meter' },
     { title: 'Collect and grade the eggs', steps: ['Choose the house.', 'Enter normal, cracked, jumbo and damaged.', 'Or use the Daily house sheet for every house at once.'], action: 'collect', keywords: 'eggs collection grade' },
     { title: 'Feed eaten', steps: ['Choose bags or kilograms.', 'Enter what the birds in each house ate today.', 'The app shows grams a bird and the feed you have left.'], action: 'feed_eaten', keywords: 'feed eaten ate consumption' },
@@ -100,7 +97,7 @@ export const TASKS: Record<Who, Task[]> = {
     { title: 'Medicine for the houses', steps: ['Confirm the medicine the store issued you.', 'Record what you gave each house, and what for.', 'Count what you have now and then.'], action: 'med_give', keywords: 'medicine vaccine give treat' },
     { title: 'Sell at the farm counter', steps: ['Enter the trays and pieces sold.', 'Split the money: cash, Till, Paybill or credit.', 'Credit needs the customer\'s name.'], action: 'sale', keywords: 'sell customer money counter' },
     { title: 'Send eggs out', steps: ['Enter the eggs for each place: the outlets and the van, all in one entry.', 'Each place confirms the count on arrival.'], action: 'dispatch', keywords: 'issue send transfer outlet' },
-    { title: 'Close the farm counter', steps: ['Count the eggs left at the counter.', 'Count the cash in the drawer.', 'Bank the cash or move it to Paybill.'], action: 'count_close', keywords: 'closing evening end cash counter' },
+    { title: 'Close the farm counter', steps: ['Count the eggs left at the counter.', 'Count the cash in the drawer.', 'Bank the cash or move it to Paybill.', 'This is the one count of the day. Tomorrow starts from it.'], action: 'count_close', keywords: 'closing evening end cash counter opening morning count' },
     { title: 'New hens or a new house', steps: ['Open Flock health, Houses and flocks.', 'New flock: house, breed, hens, age and date.', 'Add house first for a new building.'], action: 'flock', keywords: 'flock breed placement expansion' },
   ],
   store: [
@@ -150,6 +147,7 @@ export const FAQS: Record<Who, Faq[]> = {
     { q: 'A delivery is not showing.', a: 'The sender has not recorded it yet. Ask them to, then refresh.' },
     { q: 'Why does the count not show what I should have?', a: 'So the count is honest. Enter what you see. The app shows any difference after you save.' },
     { q: 'My closing count does not match.', a: 'Count again. If it is still different, save the real count. The difference is recorded.' },
+    { q: 'Why is there no opening count?', a: 'You count once a day, at closing. The next day starts from that count.' },
     { q: 'We are not opening today.', a: 'On the Daily stock sheet choose Closed all day. Sundays are already a closing day.' },
     ...COMMON,
   ],
@@ -180,6 +178,8 @@ export const FAQS: Record<Who, Faq[]> = {
   ],
   manager: [
     { q: 'A day was missed.', a: 'Days with gaps opens the right sheet. You can enter up to 62 days back.' },
+    { q: 'How do I read a count?', a: 'Each count says what the app expected, what was counted, and short or over. Grades that are off show underneath. If a day was missed, it says since when.' },
+    { q: 'Why is a cash count over or short?', a: 'Often a sale was entered with the wrong amount, or money was handed over without recording it. Check the day\'s sales and money moved first.' },
     { q: 'A count shows a big variance nobody can explain.', a: 'If records from before the app were never entered, tap Correct on the count and choose Stock from before the app. It becomes the starting stock.' },
     { q: 'The inventory clerk entered a store record wrongly.', a: 'Find it under Feed or the Feed mill and tap Correct. Every change shows to the owner.' },
     { q: 'I changed a price. What about old sales?', a: 'New prices apply from now. Earlier sales keep their price.' },

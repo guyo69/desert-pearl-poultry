@@ -84,7 +84,7 @@ select ok(not exists (select 1 from jsonb_array_elements(completeness('2026-10-1
 select is((select i->'missing' from jsonb_array_elements(completeness('2026-10-16')->'items') i where i->>'id' = 'B'),
           '["eggs", "water"]'::jsonb, 'House B missing eggs and water on Fri 16 Oct');
 select is((select i->'missing' from jsonb_array_elements(completeness('2026-10-15')->'items') i where i->>'id' = 'RAYAN'),
-          '["sales", "opening count", "closing count"]'::jsonb, 'Rayan Fedha missing everything on Thu 15 Oct');
+          '["sales", "closing count"]'::jsonb, 'Rayan Fedha missing everything on Thu 15 Oct (one count a day since 6 Dec 2026)');
 select is((select i->>'deaths' from jsonb_array_elements(completeness('2026-10-15')->'items') i where i->>'id' = 'A'), 'none', 'House A: no deaths confirmed');
 select is((select i->>'deaths' from jsonb_array_elements(completeness('2026-10-15')->'items') i where i->>'id' = 'B'), 'unconfirmed', 'House B: deaths not confirmed');
 select is((select i->'expected' from jsonb_array_elements(completeness('2026-10-15')->'items') i where i->>'id' = 'FARM'), '[]'::jsonb,

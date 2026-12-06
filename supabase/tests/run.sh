@@ -29,6 +29,7 @@ $P -d dpv_test -f supabase/tests/21_corrections.sql
 $P -d dpv_test -f supabase/tests/22_farm_report.sql
 $P -d dpv_test -f supabase/tests/23_manager_feed_starting.sql
 $P -d dpv_test -f supabase/tests/24_store_clerk_tools.sql
+$P -d dpv_test -f supabase/tests/25_one_count_a_day.sql
 # the digest and completeness engine, on its own database with fixed fixture data (pgTAP)
 $P -d postgres -c "drop database if exists dpv_facts" -c "create database dpv_facts" >/dev/null
 $P -d dpv_facts -f supabase/tests/00_supabase_shim.sql >/dev/null

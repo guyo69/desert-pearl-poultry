@@ -16,7 +16,6 @@ export interface ActionMeta { id: string; label: string; keywords: string; who: 
 const SHOP: Who[] = ['pos', 'clerk'], ROAD: Who[] = ['pos', 'van', 'clerk'];
 export const ACTION_META: ActionMeta[] = [
   { id: 'sale', label: 'Record a sale', keywords: 'sell sold customer cash till paybill mpesa credit', who: ROAD, enter: true },
-  { id: 'count_open', label: 'Opening count', keywords: 'start morning count stock open', who: SHOP, enter: true },
   { id: 'count_close', label: 'Close the day: closing count', keywords: 'closing evening end count close', who: SHOP, enter: true },
   { id: 'cash_count', label: 'Count the cash', keywords: 'cash drawer money count', who: SHOP, enter: true },
   { id: 'receive', label: 'Eggs arrived', keywords: 'receive load arrive arrived stock in transfer delivery count', who: ['pos', 'van', 'clerk', 'manager'], enter: true, as: { van: 'Eggs loaded' } },

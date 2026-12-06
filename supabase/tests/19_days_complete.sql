@@ -9,7 +9,7 @@ do $$ declare c jsonb := '{"items":[
     {"scope":"house","id":"B","name":"House B","expected":["eggs","water"],"missing":[]},
     {"scope":"farm","id":"FEED","name":"Central Farm feed","expected":["feed"],"missing":[]},
     {"scope":"outlet","id":"TUALA","name":"Tuala","closed":false,"expected":["sales"],"missing":[]},
-    {"scope":"outlet","id":"LUCKY","name":"Lucky","closed":false,"expected":["sales","opening count","closing count"],"missing":["sales","closing count"]},
+    {"scope":"outlet","id":"LUCKY","name":"Lucky","closed":false,"expected":["sales","closing count"],"missing":["sales","closing count"]},
     {"scope":"outlet","id":"RAYAN","name":"Rayan","closed":true,"expected":[],"missing":[]},
     {"scope":"outlet","id":"VAN","name":"Van","closed":false,"mobile":true,"expected":["empty van at day end"],"missing":["eggs left on the van"]}]}';
   r jsonb;

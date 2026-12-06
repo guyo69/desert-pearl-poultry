@@ -134,6 +134,10 @@ export const loadActivity = (p: { limit?: number; after?: ActivityRow | null; lo
   rpc<ActivityRow[]>('activity', { p_limit: p.limit ?? 60, p_before: null, p_loc: p.loc ?? null, p_kind: p.kind ?? null,
     p_cursor: p.after ? { d: p.after.d, at: p.after.recorded_at, k: p.after.kind, id: p.after.id } : null });
 
+/** The day of every egg and cash count still standing (6 Dec 2026), for "Since the last count on ..." in the activity log. */
+export interface TrailRow { k: 'count' | 'cash'; id: number; loc: string; d: string; kind: string | null; at: string }
+export const loadCountTrail = (days = 120) => rpc<TrailRow[]>('rpc_count_trail', { p_days: days });
+
 export type AuthState = 'none' | 'expired' | 'inactive' | 'temp_expired' | 'set_password' | 'mfa_enroll' | 'mfa_verify' | 'ready';
 export interface AuthUser { id: string; username: string; display_name: string; role: string; location_id: string | null; mfa_enabled: boolean; mfa_required: boolean; temp_expires_at: string | null;
   /** owner and farm manager: the confirmed recovery email (masked), and whether the server can send email */

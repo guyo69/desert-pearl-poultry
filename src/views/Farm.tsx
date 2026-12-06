@@ -41,7 +41,7 @@ export function ClerkHome({ D, version, go }: ViewProps) {
       <div className="tiles" style={{ margin: 0 }}>
         <Tile icon="receipt" label="Record sale" work="sell" onClick={() => ui.openForm(saleForm(D, 'FARM'))} />
         <Tile icon="cash" label="Credit paid" work="sell" onClick={() => ui.openForm(creditPaidForm(D, 'FARM'))} />
-        <Tile icon="count" label={D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'close') ? 'Counter closed ✓' : 'Close the counter'} work="check" onClick={() => ui.openForm(countForm(D, 'FARM', 'close'))} />
+        <Tile icon="count" label={D.counts_today.some((c) => c.location_id === 'FARM' && c.kind === 'close') ? 'Counter closed ✓' : 'Close the counter'} work="check" onClick={() => ui.openForm(countForm(D, 'FARM'))} />
       </div></Card>}
     <div className="grid2">
       <Card title="Today by house" aside={<span className="muted">{dlabel(D.today)}</span>}><div className="list">{D.houses.map((h, i) => {

@@ -22,8 +22,7 @@ export interface Ctx { D: Dashboard; ui: UI; go: (t: string) => void; tabs: TabI
 const LOC = (c: Ctx) => c.D.me.location_id ?? 'FARM';
 const RUNS: Record<string, (c: Ctx) => void> = {
   sale: (c) => c.ui.openForm(saleForm(c.D, LOC(c))),
-  count_open: (c) => c.ui.openForm(countForm(c.D, LOC(c), 'open')),
-  count_close: (c) => c.ui.openForm(countForm(c.D, LOC(c), 'close')),
+  count_close: (c) => c.ui.openForm(countForm(c.D, LOC(c))),
   cash_count: (c) => c.ui.openForm(cashCountForm(c.D, LOC(c))),
   receive: (c) => {
     const loc = LOC(c), x = c.D.transit.find((t) => t.to_loc === loc);

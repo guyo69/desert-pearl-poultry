@@ -1,7 +1,7 @@
 // Pieces shared by several screens: activity rows, the record list, notices.
 import { useEffect, useState } from 'react';
-import { loadActivity, rpc } from '../lib/api';
-import { dlabel, eggs, kes, n0, timeOf } from '../lib/format';
+import { type TrailRow, loadActivity, loadCountTrail, rpc } from '../lib/api';
+import { addDays, dlabel, eggs, kes, n0, timeOf } from '../lib/format';
 import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
 import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '../forms/forms';
@@ -26,7 +26,21 @@ const t4 = (v: { n: number; b: number; c: number; j: number }) => v.n + v.b + v.
 /** Bags of each size as entered (3 Dec 2026): "10 × 50 kg + 4 × 70 kg + 5 kg loose". */
 const linesOf = (lines: unknown): string => Array.isArray(lines) ? lines.map((l: any) => (l.loose_kg != null ? `${n0(+l.loose_kg)} kg loose` : `${n0(+l.bags)} × ${n0(+l.kg_per_bag)} kg`)).join(' + ') : '';
 
-export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: string; end: string } {
+/** The count before this one at the same place (6 Dec 2026), from rpc_count_trail. */
+export interface PrevCount { d: string; kind: string | null }
+/** "Since the last count on Thu 3 Dec" when the count before was not yesterday's closing (or earlier the same day). */
+const sinceLine = (r: ActivityRow, prev?: PrevCount | null) => {
+  if (!prev || prev.d === r.d) return '';
+  if (prev.d === addDays(r.d, -1) && (r.kind === 'cash' || prev.kind === 'close' || prev.kind === 'opening_balance')) return '';
+  return `Since the last count on ${dlabel(prev.d)}`;
+};
+const offBy = (v: number, money = false) => !v ? 'Matches' : `${v < 0 ? 'Short' : 'Over'} ${money ? kes(Math.abs(v)) : eggs(Math.abs(v))}`;
+/** Each grade that is off, in words: "Cracked: 19 tr 10 pc short · Normal: 14 tr 15 pc over". */
+const gradesOff = (a: { n: number; b: number; c: number; j: number }) =>
+  ([['Normal', a.n], ['Big', a.b], ['Cracked', a.c], ['Jumbo', a.j]] as const).filter(([, v]) => v)
+    .map(([g, v]) => `${g}: ${eggs(Math.abs(v))} ${v < 0 ? 'short' : 'over'}`).join(' · ');
+
+export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null): { title: string; sub: string; end: string; more?: string[] } {
   const x = r.data, house = (id: string) => D.houses.find((h) => h.id === id)?.name ?? id;
   switch (r.kind) {
     case 'collect': return { title: `${house(x.house_id)} collection`, sub: `${mix(q(x))}${+x.dmg ? ` · ${x.dmg} damaged` : ''}`, end: eggs(t4(q(x)) + (+x.dmg || 0)) };
@@ -46,17 +60,22 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
     case 'sale': return { title: `${x.imported ? 'Sales (paper book)' : 'Sale'} · ${eggs(t4(q(x)))}`, sub: `${locShort(D, x.location_id)} · ${[['cash', 'Cash'], ['till', 'Till'], ['paybill', 'Paybill'], ['credit', 'Credit']].filter(([k]) => +x[k]).map(([k, l]) => `${l} ${n0(+x[k])}`).join(' + ')}${x.customer ? ` · ${x.customer}` : ''}${x.list_value != null && +x.list_value !== +x.value ? ` · list ${n0(+x.list_value)}` : ''}`, end: kes(+x.value) };
     case 'brk': return { title: x.reason, sub: `${locShort(D, x.location_id)} · ${ITEM_NAME[x.item as 'N'] ?? x.item}`, end: `−${x.qty} pc` };
     case 'count': {
-      const adj = t4(q(x, 'adj_')), base = t4(q(x, 'base_'));
-      // starting stock (2 Dec 2026): stock from before the app, set by the farm manager; not a variance
-      const start = base ? `Starting stock set by the farm manager ${base > 0 ? '+' : '−'}${eggs(Math.abs(base))}${x.base_note ? `: ${x.base_note}` : ''}` : '';
-      return { title: `${x.kind === 'open' ? 'Opening count' : x.kind === 'close' ? 'Closing count' : 'Opening balance'} · ${locShort(D, x.location_id)}`,
-        sub: [x.kind === 'opening_balance' ? (adj ? `The book changed by ${adj > 0 ? '+' : '−'}${eggs(Math.abs(adj))}` : 'Matched book stock')
-          : adj ? `Variance ${eggs(adj)}` : base ? 'No variance' : 'Matched book stock', start].filter(Boolean).join(' · '), end: eggs(t4(q(x, 'cnt_'))) };
+      // one check a day (6 Dec 2026): what the app had, what was counted, and short or over, in words
+      const cnt = q(x, 'cnt_'), adj = q(x, 'adj_'), base = q(x, 'base_'), C = t4(cnt), A = t4(adj), B = t4(base);
+      const where = locShort(D, x.location_id);
+      if (x.kind === 'opening_balance') return { title: `Opening balance · ${where}`,
+        sub: A ? `The book changed by ${A > 0 ? '+' : '−'}${eggs(Math.abs(A))}` : 'Matched book stock', end: eggs(C) };
+      // starting stock (2 Dec 2026): stock from before the app, set by the farm manager; part of what the app had, not a variance
+      const start = B ? `Includes starting stock set by the farm manager ${B > 0 ? '+' : '−'}${eggs(Math.abs(B))}${x.base_note ? `: ${x.base_note}` : ''}` : '';
+      return { title: `${x.kind === 'open' ? 'Opening count' : 'Closing count'} · ${where}`,
+        sub: `Should have ${eggs(C - A)} · Counted ${eggs(C)} · ${offBy(A)}`,
+        more: [gradesOff(adj), start, sinceLine(r, prev)].filter(Boolean), end: eggs(C) };
     }
     case 'money': return x.kind === 'expense' ? { title: `Expense · ${x.category ?? ''}`, sub: `${accName(D, x.from_acc)}${x.note ? ` · ${x.note}` : ''}`, end: `−${kes(+x.amount)}` }
       : x.kind === 'move' ? { title: x.note ?? 'Money moved', sub: `${accName(D, x.from_acc)} → ${accName(D, x.to_acc)}${+x.fee ? ` · charges ${n0(+x.fee)}` : ''}${x.ref ? ` · ${x.ref}` : ''}`, end: kes(+x.amount) }
       : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count variance', sub: accName(D, x.to_acc), end: kes(+x.amount) };
-    case 'cash': return { title: `Cash count · ${locShort(D, x.location_id)}`, sub: `Expected ${kes(+x.expected)}`, end: +x.diff ? kes(+x.diff) : 'Matched' };
+    case 'cash': return { title: `Cash count · ${locShort(D, x.location_id)}`, sub: `Should have ${kes(+x.expected)} · Counted ${kes(+x.counted)} · ${offBy(+x.diff, true)}`,
+      more: [sinceLine(r, prev)].filter(Boolean), end: kes(+x.counted) };
     case 'credit': return { title: `Credit paid · ${x.customer}`, sub: `${locShort(D, x.location_id)} · ${PAID_BY[x.method] ?? x.method}${x.note ? ` · ${x.note}` : ''}`, end: kes(+x.amount) };
     case 'supply': return x.kind === 'in' ? { title: `${x.item} received`, sub: x.note ?? 'Into the store', end: `+${n0(+x.qty)} ${x.unit}` }
       : { title: `${x.item} issued`, sub: `${x.purpose ?? ''}${x.note ? ` · ${x.note}` : ''}`, end: `−${n0(+x.qty)} ${x.unit}` };
@@ -87,8 +106,8 @@ export function describe(D: Dashboard, r: ActivityRow): { title: string; sub: st
 /** The Nairobi day a record was entered on (UTC+3, no daylight saving). */
 const enteredOn = (r: ActivityRow) => new Date(new Date(r.recorded_at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
 
-export function RecordRow({ D, r, canVoid }: { D: Dashboard; r: ActivityRow; canVoid: boolean }) {
-  const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r);
+export function RecordRow({ D, r, canVoid, prev }: { D: Dashboard; r: ActivityRow; canVoid: boolean; prev?: PrevCount | null }) {
+  const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r, prev);
   // the farm manager corrects; everyone else (the owner too) reports a mistake to the farm manager
   void canVoid;
   const label = `${t.title} · ${t.end}`;
@@ -97,7 +116,7 @@ export function RecordRow({ D, r, canVoid }: { D: Dashboard; r: ActivityRow; can
   return (
     <div className={`li${r.voided ? ' void' : ''}`}>
       <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
-      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
+      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}{t.more?.map((l) => <small key={l}>{l}</small>)}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
       <div className="end">{t.end}{fix && <div><button className="act" onClick={() => ui.openForm(correctForm(D, r, label))}>Correct</button></div>}
         {report && <div><button className="act quiet" onClick={() => ui.openForm(reportMistakeForm(r.kind, r.id, label))}>Mistake?</button></div>}</div>
     </div>
@@ -110,6 +129,22 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
   const [err, setErr] = useState('');
   const [more, setMore] = useState(true);
   const kind = kinds?.length === 1 ? kinds[0] : null;
+  // the count before each count at the same place, for "Since the last count on ..." (6 Dec 2026)
+  const [trail, setTrail] = useState<Map<string, PrevCount>>(new Map());
+  useEffect(() => {
+    let live = true;
+    loadCountTrail().then((t) => {
+      if (!live) return;
+      const m = new Map<string, PrevCount>(), last = new Map<string, TrailRow>();
+      for (const x of [...t].sort((a, b) => a.at.localeCompare(b.at))) {
+        const k = `${x.k}|${x.loc}`, p = last.get(k);
+        if (p) m.set(`${x.k}${x.id}`, { d: p.d, kind: p.kind });
+        last.set(k, x);
+      }
+      setTrail(m);
+    }).catch(() => null);
+    return () => { live = false; };
+  }, [version]);
   useEffect(() => {
     let live = true;
     loadActivity({ limit, loc: loc ?? null, kind }).then((r) => { if (live) { setRows(r); setMore(r.length === limit); } }).catch((e) => live && setErr(e.message));
@@ -122,12 +157,14 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
   };
   if (err) return <Empty>{err}</Empty>;
   if (!rows) return <SkelList n={Math.min(limit, 5)} />;
-  const shown = kinds && kinds.length > 1 ? rows.filter((r) => kinds.includes(r.kind)) : rows;
+  // a cash count's correction to the cash book is part of the count, not something anyone did (6 Dec 2026)
+  const shown = (kinds && kinds.length > 1 ? rows.filter((r) => kinds.includes(r.kind)) : rows)
+    .filter((r) => !(r.kind === 'money' && r.data.kind === 'variance' && r.data.cash_count_id != null));
   if (!shown.length) return <Empty icon="list">Nothing recorded here yet. What you save shows up here straight away, newest first.</Empty>;
   const out: React.ReactNode[] = [];
   shown.forEach((r, i) => {
     if (i === 0 || shown[i - 1].d !== r.d) out.push(<div key={`d${r.d}`} className="day-head">{r.d === D.today ? 'Today' : dlabel(r.d)}</div>);
-    out.push(<RecordRow key={`${r.kind}${r.id}`} D={D} r={r} canVoid={canVoid} />);
+    out.push(<RecordRow key={`${r.kind}${r.id}`} D={D} r={r} canVoid={canVoid} prev={trail.get(`${r.kind}${r.id}`)} />);
   });
   return <div className="list">{out}
     {more && <button className="btn sm alt more-btn" style={{ marginTop: 10 }} onClick={loadMore}>Show older</button>}</div>;

@@ -60,11 +60,11 @@ export function Overview({ D, go, version }: ViewProps) {
     <Card title="Sales points right now" aside={<button className="lnk" onClick={() => go('stock')}>Stock detail</button>}>
       <div className="locs">{D.locations.map((l) => {
         const st = stockNow(D, l.id), s = salesOn(D, [D.today], l.id), it = D.transit.filter((x) => x.to_loc === l.id);
-        const opened = D.counts_today.some((c) => c.location_id === l.id && c.kind === 'open');
+        const closedNow = D.counts_today.some((c) => c.location_id === l.id && c.kind === 'close');
         return <div {...tap(() => open(placeDetail(D, l.id)), `${l.name}: open the detail`, 'loc')} key={l.id}><div className="t"><span><LocDot id={l.id} />{l.name}<Opens /></span>
           {it.length ? <span className="chip sev-info">{eggs(it.reduce((a, x) => a + x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j, 0))} on the way</span>
             : l.kind === 'van' ? <span className={`chip ${tot(st) > 0 ? 'sev-info' : ''}`}>{tot(st) > 0 ? 'Loaded' : 'Empty'}</span>
-            : opened ? <span className="chip sev-ok">Open</span> : closedToday(D, l) ? <span className="chip">Closed today</span> : <span className="chip sev-amber">Not opened</span>}</div>
+            : closedNow ? <span className="chip sev-ok">Day closed</span> : s.cnt ? <span className="chip sev-ok">Selling</span> : closedToday(D, l) ? <span className="chip">Closed today</span> : <span className="chip">No sales yet</span>}</div>
           <dl><div><dt>Stock</dt><dd>{eggs(tot(st))}</dd></div><div><dt>Sales today</dt><dd>{kesS(s.value)}</dd></div><div><dt>Cash at hand</dt><dd>{kesS(balance(D, `CASH:${l.id}`))}</dd></div></dl></div>;
       })}</div>
     </Card>
