@@ -17,6 +17,7 @@ import { MonthBooks } from './MonthBooks';
 import { buildWeekReport } from '../lib/report';
 import { GUIDE } from '../lib/knowledge';
 import { DayRanking, MissingDays, gapSummary, useGaps } from './Journey';
+import { canOpen } from '../ui/nav';
 import { accountDetail, cashDetail, eggsDetail, fundsDetail, houseDetail, layDetail, placeDetail, rowTap, salesDetail, waterDetail, type Detail } from './details';
 
 export interface ViewProps { D: Dashboard; version: number; go: (tab: string) => void }
@@ -42,8 +43,8 @@ export function Overview({ D, go, version }: ViewProps) {
         onOpen={() => open(D.me.role === 'owner' ? fundsDetail(D, open, go) : waterDetail(D, go))} />
     </div>
     <div className="grid2">
-      <FeedCard D={D} onOpen={() => go('feed')} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button> : undefined} />
-      <TankCard D={D} onOpen={() => go('water')} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button> : undefined} />
+      <FeedCard D={D} onOpen={canOpen('feed') ? () => go('feed') : undefined} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="sack" />Feed received</button> : undefined} />
+      <TankCard D={D} onOpen={canOpen('water') ? () => go('water') : () => open(waterDetail(D, go))} actions={canEnter(D) ? <button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Tank level</button> : undefined} />
     </div>
     <Card title="Needs attention" onOpen={() => go('alerts')} aside={<button className="lnk" onClick={() => go('alerts')}>See all {A.length + nGaps}</button>}>
       {gaps?.length ? <div className="alerts" style={{ marginBottom: A.length ? 8 : 0 }}>
@@ -57,7 +58,7 @@ export function Overview({ D, go, version }: ViewProps) {
     <Card title="Egg production" onOpen={() => open(eggsDetail(D))}><ProductionChart D={D} /></Card>
     <Card title="Water drunk" onOpen={() => open(waterDetail(D, go))}><WaterChart D={D} /></Card>
     <Card title="Sales" onOpen={() => open(salesDetail(D, open))}><SalesChart D={D} /></Card>
-    <Card title="Sales points right now" aside={<button className="lnk" onClick={() => go('stock')}>Stock detail</button>}>
+    <Card title="Sales points right now" aside={canOpen('stock') ? <button className="lnk" onClick={() => go('stock')}>Stock detail</button> : undefined}>
       <div className="locs">{D.locations.map((l) => {
         const st = stockNow(D, l.id), s = salesOn(D, [D.today], l.id), it = D.transit.filter((x) => x.to_loc === l.id);
         const closedNow = D.counts_today.some((c) => c.location_id === l.id && c.kind === 'close');
@@ -82,7 +83,7 @@ export function Alerts({ D, version, go }: ViewProps) {
     <ManagerChanges D={D} version={version} />
     <DayRanking D={D} version={version} />
     <Card title="Alerts" aside={<span className={`chip ${A.some((a) => a.sev === 'red' || a.sev === 'orange') ? 'sev-orange' : 'sev-info'}`}>{A.length} open</span>}><AlertList list={A} /></Card>
-    <div className="grid2"><FeedCard D={D} onOpen={() => go('feed')} /><TankCard D={D} onOpen={() => go('water')} /></div>
+    <div className="grid2"><FeedCard D={D} onOpen={canOpen('feed') ? () => go('feed') : undefined} /><TankCard D={D} onOpen={canOpen('water') ? () => go('water') : () => open(waterDetail(D, go))} /></div>
     <div className="grid2">
       <Card title="Today at the farm"><div className="list">{houses.map((x, i) => (
         <div {...tap(() => open(houseDetail(D, x.h.id)), `${x.h.name}: open the detail`, 'li')} key={x.h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>

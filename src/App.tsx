@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { revealFrom, startOrigins, takeOrigin } from './ui/motion';
 import { Sky } from './ui/Sky';
+import { setScreens } from './ui/nav';
 import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, flushOutbox, forgetLegacyStorage, loadDashboard, rpc, setOutboxUser, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
 import { forgetFigures, readFigures, saveFigures } from './lib/outbox';
 import { OfflineBar } from './ui/Offline';
@@ -72,7 +73,9 @@ const TABS: Record<string, Tab> = {
 };
 /** First five go in the bottom bar on phones; all appear in the side rail and menu. */
 const ROLE_TABS: Record<Role, string[]> = {
-  owner: ['ov', 'stock', 'money', 'report', 'activity', 'alerts', 'feed', 'mill', 'water', 'health', 'settings'],
+  // the farm owner (8 Dec 2026): the business at a glance, money, the report, what needs attention and every record;
+  // the day-to-day farm screens (feed, mill, water, flock health) are the farm manager's
+  owner: ['ov', 'money', 'report', 'alerts', 'activity', 'stock', 'settings'],
   // and in the production clerk's and the inventory clerk's screens (3 Dec 2026)
   manager: ['alerts', 'ov', 'stock', 'report', 'pclerk', 'store', 'health', 'feed', 'mill', 'water', 'meds', 'money', 'records', 'activity', 'settings'],
   // the production clerk also runs the farm counter (24 Nov 2026): its sales and money
@@ -231,9 +234,10 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
 function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard; version: number; err: string; signOut: (everywhere?: boolean) => void; reload: () => void; stale: number | null; user: string | null }) {
   const ui = useUI(), online = useOnline();
   const tabs = ROLE_TABS[D.me.role];
+  setScreens(tabs);
   const [tab, setTab] = useState<string>(() => { const h = location.hash.slice(1).replace(/^setup$/, 'settings'); return tabs.includes(h) ? h : tabs[0]; });
   const [drawer, setDrawer] = useState(false);
-  const go = (t: string) => { setTab(t); setDrawer(false); try { history.replaceState(null, '', `#${t}`); } catch { /* ignore */ } window.scrollTo(0, 0); };
+  const go = (t: string) => { if (!tabs.includes(t)) return; setTab(t); setDrawer(false); try { history.replaceState(null, '', `#${t}`); } catch { /* ignore */ } window.scrollTo(0, 0); };
   useEffect(() => { if (!tabs.includes(tab)) setTab(tabs[0]); }, [tabs, tab]);
   useEffect(() => { setScreen(tab); }, [tab]);
   // container transform (4 Dec 2026): a screen opens out of the tab or card that led to it
@@ -320,8 +324,9 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
     {drawer && <div className="drawer" onClick={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}>
       <nav><div className="dh"><b>{D.me.display_name}</b><small>{ROLE_NAME[D.me.role]}{loc ? ` · ${loc.name}` : ''}</small></div>
         {tabs.map((t) => <button key={t} onClick={() => go(t)}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}
-        {!tabs.includes('me') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}
-        <button onClick={() => go('me')}><Icon name="shield" />Password &amp; two-step sign-in</button>
+        {/* your account sits in Settings for the owner and the farm manager (8 Dec 2026) */}
+        {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}
+        <button onClick={() => go(tabs.includes('me') ? 'me' : 'settings')}><Icon name="shield" />Password &amp; two-step sign-in</button>
         <button onClick={() => signOut()}><Icon name="logout" />Sign out</button>
         <div className="note">Desert Pearl Ventures Ltd · Tuala Farm Fresh Eggs</div></nav></div>}
   </>;

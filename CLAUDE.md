@@ -218,6 +218,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Cash counts read the same way**: "Should have KES 437 · Counted KES 4,029 · Over KES 3,592", with the counted cash on the right. The cash book's correction (money_moves kind `variance` with a `cash_count_id`) is part of the count and is not shown as its own row in the activity log; correcting the count corrects it.
 - **A different sale price is asked per tray** ("Price per tray (only if different)"): the total is the trays sold times that price. On 5 Dec a one-tray price was typed as the total of a 9-tray sale, which made the cash look KES 3,592 over. The form warns when the total is under half the list price.
 
+## The farm owner's app (8 Dec 2026)
+
+- **The owner is the farm's owner, not the developer.** Screens: Overview, Money, Report, Alerts, Activity, Stock and Settings. Feed, Feed mill, Water and Flock health are the farm manager's; on the owner's Overview the feed card does not open a screen and the water card opens the water detail (`src/ui/nav.ts`: a card or detail only offers a screen the person has).
+- **The owner's Settings:** Staff, Prices and cash limits (egg prices, feed price per bag, the unbanked cash limit and the cash variance alert), Monthly workbooks and My account. Houses and flocks, the farm's working thresholds, opening balances, App problems and the sign-in log are not shown to the owner (the farm manager keeps houses, thresholds, opening balances and App problems; the sign-in log is in the database, `security_log`). No "Forms" choice for the owner, who does not enter records.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

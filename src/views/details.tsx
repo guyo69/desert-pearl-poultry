@@ -7,13 +7,14 @@ import { addDays, dlabel, eggs, kes, n0, pct, range, timeOf } from '../lib/forma
 import { balance, cashDay, collected, damagedAtFarm, dayLedger, deaths, feedHouse, hensNow, houseAge, layRate, mix, produced, salesOn, stockNow, tot, waterOn, waterTrend } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import { LocDot } from '../ui/widgets';
+import { canOpen } from '../ui/nav';
 
 export interface Detail { title: string; body: ReactNode }
 type Go = (tab: string) => void;
 const last = (D: Dashboard, n: number) => range(addDays(D.today, -(n - 1)), D.today).reverse();
 const dash = <span className="muted">–</span>;
 const Kp = ({ l, v, s }: { l: string; v: ReactNode; s?: ReactNode }) => <div className="kpi"><div className="lbl">{l}</div><div className="val">{v}</div>{s != null && <div className="sub">{s}</div>}</div>;
-const More = ({ go, tab, label }: { go: Go; tab: string; label: string }) => <button className="btn alt" onClick={() => go(tab)}>{label}</button>;
+const More = ({ go, tab, label }: { go: Go; tab: string; label: string }) => (canOpen(tab) ? <button className="btn alt" onClick={() => go(tab)}>{label}</button> : null);
 const v0 = (x: number) => (x ? n0(x) : '–');
 
 /** Eggs collected today, house by house, and the last 7 days. */

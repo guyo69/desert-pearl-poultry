@@ -12,7 +12,7 @@ const LABEL: Record<string, [string, string]> = {
   psales: ['Sales', 'receipt'], pmoney: ['Money', 'wallet'], me: ['My account', 'user'],
 };
 const ROLE_TABS: Record<Role, string[]> = {   // as in App.tsx
-  owner: ['ov', 'stock', 'money', 'report', 'activity', 'alerts', 'feed', 'mill', 'water', 'health', 'settings'],
+  owner: ['ov', 'money', 'report', 'alerts', 'activity', 'stock', 'settings'],
   manager: ['alerts', 'ov', 'stock', 'report', 'health', 'feed', 'mill', 'water', 'money', 'records', 'activity', 'settings'],
   clerk: ['home', 'psales', 'pmoney', 'feed', 'water', 'health', 'records', 'me'],
   store: ['store', 'mill', 'feed', 'meds', 'srecords', 'me'],
@@ -50,7 +50,10 @@ describe('golden searches', () => {
     expect(top(owner, 'njeri')).toEqual(['c:RAYAN:Mama Njeri']);
     expect(['s:Staff', 'a:staff']).toContain(top(owner, 'staff')[0]);
     expect(top(owner, 'tank', 2)).toContain('q:tank');
-    expect(top(owner, 'recipe', 2)).toContain('a:recipe');
+    // the farm owner (8 Dec 2026): no farm setup forms, no app problems or sign-in log
+    expect(top(owner, 'recipe', 3)).not.toContain('a:recipe');
+    expect(top(owner, 'app problems', 3)).not.toContain('s:App problems');
+    expect(top(owner, 'prices', 2)).toContain('s:Prices and cash limits');
     expect(top(owner, 'password', 3)).toContain('s:My account');
   });
   it('farm manager', () => {

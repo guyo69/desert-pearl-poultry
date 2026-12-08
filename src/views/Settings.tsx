@@ -1,7 +1,7 @@
 // Account (everyone), plus owner setup: staff, prices & thresholds, houses, opening balances,
 // activity log and the sign-in security log.
 import { useCallback, useEffect, useState } from 'react';
-import { auth, authStatus, requestReload, rpc, securityLog, staffAdmin, type AuthUser, type SecurityEvent } from '../lib/api';
+import { auth, authStatus, requestReload, rpc, staffAdmin, type AuthUser } from '../lib/api';
 import { dlabel, dnum, timeOf } from '../lib/format';
 import { nairobiDay } from '../lib/outbox';
 import { disablePush, enablePush, pushStatus } from '../lib/push';
@@ -76,9 +76,9 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
       <div className="li"><span className="av" style={{ background: 'var(--info)' }}><Icon name="bell" /></span><div className="mid"><b>Phone notifications</b>
         <small>{push === 'on' ? 'On for this phone.' : push === 'denied' ? 'Blocked in the browser settings.' : push === 'unsupported' ? 'Not available here. On iPhone, add the app to the Home Screen first.' : 'Alerts such as low feed arrive even when the app is closed.'}</small></div>
         {push !== 'unsupported' && push !== 'denied' && <button className="btn sm alt" onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}</div>
-      <div className="li"><span className="av" style={{ background: 'var(--accent)' }}><Icon name="list" /></span><div className="mid"><b>Forms</b>
+      {me.role !== 'owner' && <div className="li"><span className="av" style={{ background: 'var(--accent)' }}><Icon name="list" /></span><div className="mid"><b>Forms</b>
         <small>{ui.stepped ? 'One question at a time, with a check before saving.' : 'Every question on one page.'}</small></div>
-        <button className="btn sm alt" onClick={() => { ui.setStepped(!ui.stepped); ui.toast(ui.stepped ? 'Forms now show every question on one page.' : 'Forms now ask one question at a time.'); }}>{ui.stepped ? 'All on one page' : 'One at a time'}</button></div>
+        <button className="btn sm alt" onClick={() => { ui.setStepped(!ui.stepped); ui.toast(ui.stepped ? 'Forms now show every question on one page.' : 'Forms now ask one question at a time.'); }}>{ui.stepped ? 'All on one page' : 'One at a time'}</button></div>}
       <div className="li"><span className="av" style={{ background: 'var(--muted)' }}><Icon name="logout" /></span><div className="mid"><b>Sign out</b><small>Sessions end by themselves after 12 hours.</small></div>
         <div className="end"><button className="act" onClick={() => signOut(false)}>This device</button><button className="act" onClick={() => signOut(true)}>Everywhere</button></div></div>
     </div></Card></>;
@@ -123,33 +123,6 @@ function Staff({ D }: ViewProps) {
     <p className="muted small" style={{ marginTop: 10 }}>Five failed sign-ins lock an account for 15 minutes, longer each time it happens again. Two-step sign-in is optional, but recommended for the owner and farm manager.</p></Card>;
 }
 
-const REASON: Record<string, string> = {
-  ok: 'Signed in', ok_temporary: 'Signed in with a temporary password', bad_password: 'Wrong password', unknown_user: 'Unknown username',
-  inactive: 'Disabled account', temp_expired: 'Temporary password had expired', captcha_failed: 'Failed the security check',
-  captcha_missing: 'Security check required', refused_backoff: 'Blocked: too fast after a failure', refused_account_locked: 'Blocked: account locked',
-  refused_ip_locked: 'Blocked: too many failures from this network', refused_ip_rate: 'Blocked: too many requests from this network',
-  bad_code: 'Wrong code', ok_backup_code: 'Used a backup code', enroll_bad_code: 'Wrong code while setting up', bad_current_password: 'Wrong current password',
-};
-const reasonText = (r: string | null) => (r ? REASON[r] ?? r.replace(/^policy: /, 'Refused: ') : '');
-const KIND: Record<string, string> = { login: 'Sign-in', otp: 'Two-step code', set_password: 'Password change', mfa_enroll: 'Two-step set-up', logout: 'Sign-out', logout_all: 'Signed out everywhere', admin: 'Staff admin', bootstrap: 'First-time setup' };
-function SecurityLog() {
-  const [rows, setRows] = useState<SecurityEvent[] | null>(null);
-  const [only, setOnly] = useState<'all' | 'fail'>('all');
-  const [err, setErr] = useState('');
-  useEffect(() => { securityLog(300).then(setRows).catch((e) => setErr(e.message)); }, []);
-  const list = (rows ?? []).filter((r) => only === 'all' || !r.ok);
-  const fails24 = (rows ?? []).filter((r) => !r.ok && Date.now() - new Date(r.at).getTime() < 86400000).length;
-  return <Card title="Sign-in security log" aside={<Seg value={only} options={[['all', 'All'], ['fail', 'Failed']]} onChange={setOnly} />}>
-    {err ? <p className="form-err">{err}</p> : !rows ? <SkelList n={6} /> : <>
-      <p className="muted small">{fails24} failed attempt{fails24 === 1 ? '' : 's'} in the last 24 hours. Every sign-in, code, password change and staff change is recorded here.</p>
-      {list.length ? <div className="list seclog">{list.slice(0, 150).map((r, i) => <div className="li" key={i}>
-        <span className="av" style={{ background: r.ok ? 'var(--f-full)' : 'var(--f-none)' }}><Icon name={r.ok ? 'check' : 'x'} /></span>
-        <div className="mid"><b>{KIND[r.kind] ?? r.kind}{r.display_name ? ` · ${r.display_name}` : r.username ? ` · ${r.username}` : ''}</b>
-          <small className={r.ok ? '' : 'sec-bad'}>{reasonText(r.reason)}</small><small className="ua">{r.ip} · {(r.user_agent ?? '').slice(0, 70)}</small></div>
-        <div className="end"><small>{when(r.at)}</small></div></div>)}</div> : <Empty icon="shield">No sign-ins match this choice. Choose All to see every sign-in.</Empty>}</>}
-  </Card>;
-}
-
 const FIELDS: [keyof S, string, string][] = [
   ['tray_n', 'Normal eggs, per tray of 30', 'KES'], ['pc_n', 'Normal eggs, loose', 'KES each'],
   ['tray_c', 'Cracked eggs, per tray', 'KES'], ['pc_c', 'Cracked eggs, loose', 'KES each'], ['pc_j', 'Jumbo / double yolk', 'KES each'],
@@ -157,18 +130,21 @@ const FIELDS: [keyof S, string, string][] = [
   ['tank_capacity_l', 'Water tank size', 'L'], ['water_drop_pct', 'Water drop alert', '%'], ['water_ratio_min', 'Water per kg feed, lowest normal', 'L'], ['water_ratio_max', 'Water per kg feed, highest normal', 'L'],
   ['unbanked_max', 'Unbanked cash limit', 'KES'], ['cash_tol', 'Cash variance alert', 'KES'], ['break_tol', 'Breakage tolerance', '%'], ['lay_drop_pts', 'Lay rate drop alert', 'points'],
 ];
+/** The farm owner sets the prices and the cash limits; the farm's working thresholds are the farm manager's (8 Dec 2026). */
+const OWNER_FIELDS = new Set<keyof S>(['tray_n', 'pc_n', 'tray_c', 'pc_c', 'pc_j', 'bag_price', 'unbanked_max', 'cash_tol']);
 function Thresholds({ D }: ViewProps) {
-  const ui = useUI();
-  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map(([k]) => [k, String(D.settings[k] ?? '')])));
+  const ui = useUI(), owner = D.me.role === 'owner';
+  const FIELDS_ = owner ? FIELDS.filter(([k]) => OWNER_FIELDS.has(k)) : FIELDS;
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS_.map(([k]) => [k, String(D.settings[k] ?? '')])));
   const save = async () => {
     const p: Record<string, number> = {};
-    for (const [k, l] of FIELDS) { const x = Number(v[k]); if (!(x > 0)) { ui.toast(`${l} must be more than 0.`); return; } p[k] = x; }
+    for (const [k, l] of FIELDS_) { const x = Number(v[k]); if (!(x > 0)) { ui.toast(`${l} must be more than 0.`); return; } p[k] = x; }
     try { await rpc('rpc_save_settings', { p }); ui.toast('Settings saved. Dashboards recalculated.'); } catch (e) { ui.toast((e as Error).message); }
   };
-  return <Card title="Prices & thresholds">
-    <div className="pair">{FIELDS.map(([k, l, suf]) => <label className="fld" key={k}><span>{l}</span><div className="inp"><input id={`set_${k}`} type="number" min={0} step="any" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><em>{suf}</em></div></label>)}</div>
+  return <Card title={owner ? 'Prices and cash limits' : 'Prices & thresholds'}>
+    <div className="pair">{FIELDS_.map(([k, l, suf]) => <label className="fld" key={k}><span>{l}</span><div className="inp"><input id={`set_${k}`} type="number" min={0} step="any" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><em>{suf}</em></div></label>)}</div>
     <div className="row-btns" style={{ marginTop: 14 }}><button className="btn" onClick={save}><Icon name="check" />Save settings</button></div>
-    <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>The feed buffer and tank size drive the colour scale: Full at 100% or more, Good 75–99%, Watch 50–74%, Low 25–49%, No buffer below 25%.</p></Card>;
+    {!owner && <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>The feed buffer and tank size drive the colour scale: Full at 100% or more, Good 75–99%, Watch 50–74%, Low 25–49%, No buffer below 25%.</p>}</Card>;
 }
 
 /** Activity: every record as it was entered, by location. */
@@ -208,23 +184,23 @@ function AppProblems() {
 export function Setup(p: ViewProps & { signOut: (everywhere?: boolean) => void }) {
   const { D } = p, ui = useUI();
   const owner = D.me.role === 'owner';
-  // opening balances: the owner, and since 2 Dec 2026 the farm manager too
-  const lead = owner || D.me.role === 'manager';
-  const [sec, setSec] = useState<'setup' | 'security'>('setup');
+  // opening balances: the farm manager (since 2 Dec 2026), and the owner only before go-live
+  // the farm owner (8 Dec 2026): staff, prices and cash limits, the monthly workbooks and their account; the
+  // houses and flocks, opening balances, the sign-in log and app problems are not theirs to look after
+  const lead = D.me.role === 'manager' || (owner && !D.settings.go_live);
   return <>
-    {owner && <Seg value={sec} options={[['setup', 'Farm setup'], ['security', 'Sign-in security']]} onChange={setSec} />}
-    {sec === 'security' ? <SecurityLog /> : <>
+    <>
       {lead && !D.settings.go_live && <div className="banner warn"><div><b>Enter opening balances</b><p>On go-live morning, count eggs at every location, cash, M-Pesa and bank balances, feed and water, then enter them here.</p></div>
         <button className="btn yolk" onClick={() => ui.openForm(openingForm(D))}>Opening balances</button></div>}
-      <HousesFlocks D={D} />
+      {!owner && <HousesFlocks D={D} />}
       <Staff {...p} />
       <Thresholds {...p} />
       <MonthBooks D={D} />
-      <AppProblems />
+      {!owner && <AppProblems />}
       {lead && D.settings.go_live && <Card title="Opening balances" aside={<span className="muted">went live {dnum(D.settings.go_live)}</span>}>
         <p className="muted" style={{ margin: '0 0 10px', fontSize: 14 }}>Re-entering counts adds a correction for the difference. Use the daily counts for routine checks.</p>
         <button className="btn sm alt" onClick={() => ui.openForm(openingForm(D))}>Re-enter opening balances</button></Card>}
-    </>}
+    </>
     <Account D={D} signOut={p.signOut} />
   </>;
 }

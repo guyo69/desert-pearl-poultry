@@ -62,7 +62,7 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'owner.today', tab: 'ov', target: 'today', title: 'Today at a glance', text: 'Eggs, lay rate, sales and funds, live.' },
     { id: 'owner.report', tab: 'ov', target: 'tab:report', title: 'Weekly farm report', text: 'Findings, flock performance and recommended actions.' },
     { id: 'owner.activity', tab: 'ov', target: 'tab:activity', title: 'Every record', text: 'Who entered what, and when. Nothing is ever changed.' },
-    { id: 'owner.settings', tab: 'ov', target: 'tab:settings', title: 'Settings', text: 'Houses, staff, prices and the monthly workbooks.' },
+    { id: 'owner.settings', tab: 'ov', target: 'tab:settings', title: 'Settings', text: 'Staff, prices, cash limits and the monthly workbooks.' },
     { id: 'owner.findings', tab: 'report', target: 'findings', title: 'Start here each week', text: 'What needs attention, with who should act.' },
     { id: 'owner.search', tab: '*', target: 'search', title: 'Search', text: 'Find any screen, form or answer by typing a word.' },
     { id: 'owner.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
