@@ -90,7 +90,7 @@ function feedActions(D: Dashboard, ui: ReturnType<typeof useUI>) {
     <button className="btn sm alt" onClick={() => ui.openForm(feedInForm(D))}><Icon name="wallet" />Feed bought and paid</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedCountForm(D))}><Icon name="count" />Count the feed store</button>
     <button className="btn sm alt" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>
-    <button className="btn sm alt" onClick={() => ui.openForm(feedUseForm(D))}><Icon name="list" />Feed used (no confirm)</button>{mill}</>;
+    <button className="btn sm alt" onClick={() => ui.openForm(feedUseForm(D))}><Icon name="list" />Feed used straight from the store</button>{mill}</>;
   if (D.me.role === 'clerk') return <button className="btn sm" onClick={() => ui.openForm(feedEatenForm(D))}><Icon name="scoop" />Feed eaten</button>;
   return undefined;
 }
@@ -202,7 +202,7 @@ export function MedicineStore({ D, mgmt }: { D: ViewProps['D']; mgmt: boolean })
   return <Card title="Medicine & vaccine store" aside={<div className="row-btns">
       {(D.me.role === 'store' || D.me.role === 'manager') && <button className="lnk" onClick={() => ui.openForm(storeMedIssueForm(D))}>Issue to the production clerk</button>}
       {(D.me.role === 'store' || D.me.role === 'manager') && <button className="lnk" onClick={() => ui.openForm(storeMedInForm(D))}>Received</button>}
-      {D.me.role === 'manager' && <button className="lnk" onClick={() => ui.openForm(medForm(D))}>Use (no confirm)</button>}
+      {D.me.role === 'manager' && <button className="lnk" onClick={() => ui.openForm(medForm(D))}>Use straight from the store</button>}
       {mgmt && <button className="lnk" onClick={() => ui.openForm(medicineForm(D))}>Add item</button>}</div>}>
     {list.length ? groups.map((g) => <div key={g} className="medgroup">
       <h4>{g}</h4>

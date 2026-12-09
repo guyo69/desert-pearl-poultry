@@ -47,6 +47,12 @@ function send() {
   if (queue.length) timer = window.setTimeout(send, 5000);
 }
 
+// a phone put away while the figures download makes the wait look long; such waits are not counted (9 Dec 2026)
+let hiddenAt = -1;
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hiddenAt = performance.now(); });
+/** True if the app was off screen at any moment since `t0` (performance.now()). */
+export const wasHiddenSince = (t0: number) => document.visibilityState === 'hidden' || hiddenAt >= t0;
+
 /** Start watching once someone is signed in (the notes need a session). Returns a stop function. */
 export function startTelemetry(): () => void {
   if (on) return () => {};

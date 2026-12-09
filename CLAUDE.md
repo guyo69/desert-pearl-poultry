@@ -223,6 +223,14 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **The owner is the farm's owner, not the developer.** Screens: Overview, Money, Report, Alerts, Activity, Stock and Settings. Feed, Feed mill, Water and Flock health are the farm manager's; on the owner's Overview the feed card does not open a screen and the water card opens the water detail (`src/ui/nav.ts`: a card or detail only offers a screen the person has).
 - **The owner's Settings:** Staff, Prices and cash limits (egg prices, feed price per bag, the unbanked cash limit and the cash variance alert), Monthly workbooks and My account. Houses and flocks, the farm's working thresholds, opening balances, App problems and the sign-in log are not shown to the owner (the farm manager keeps houses, thresholds, opening balances and App problems; the sign-in log is in the database, `security_log`). No "Forms" choice for the owner, who does not enter records.
 
+## A faster first screen (9 Dec 2026)
+- The server answers in 0.1 to 0.8 s (Vercel and Supabase both in London); the 6 to 9 s first screen in `client_errors` was the phone's network doing two round trips one after the other (sign-in check, then the figures).
+- `api.ts`: a phone that was signed in last time keeps only a flag (`dpv-signed-in` in localStorage, never figures). With it, `prefetchDashboard()` starts the figures at boot alongside `authStatus`; `firstDashboard()` hands that download to the first `reload`. The flag is cleared at sign-out and whenever the sign-in check answers anything but ready.
+- Field staff (clerk, store, pos): with the flag set, the app opens on the figures kept on the phone (IndexedDB) at once while the check and the fresh figures load; a session that ended goes back to sign in. The owner and manager still keep figures in memory only.
+- Parallel calls may both refresh the token in the gateway; Supabase hands the second the same new token (parent of the active one), so this is safe.
+- `App.check()` shares one sign-in check among screens that all got a signed-out answer at once.
+- "Figures slow to load" is not reported when the phone was put away during the download (`wasHiddenSince`), which caused the 40 to 128 s notes.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

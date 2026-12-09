@@ -16,7 +16,7 @@ export const AUTH_EVENT = 'dpv-auth';
 export const RELOAD_EVENT = 'dpv-reload';
 export const requestReload = () => dispatchEvent(new Event(RELOAD_EVENT));
 
-async function call<T>(route: string, body?: Record<string, unknown>, method: 'POST' | 'GET' = 'POST', timeoutMs = 0): Promise<T> {
+async function call<T>(route: string, body?: Record<string, unknown>, method: 'POST' | 'GET' = 'POST', timeoutMs = 0, quiet = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/gateway?r=${route}`, {
@@ -34,7 +34,7 @@ async function call<T>(route: string, body?: Record<string, unknown>, method: 'P
   try { j = await res.json(); } catch { /* empty */ }
   if (!res.ok) {
     const err = new AppError(j?.error ?? 'Something went wrong. Try again.', j?.code, res.status, j ?? {});
-    if (err.code && AUTH_CODES.has(err.code)) dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: err.code }));
+    if (!quiet && err.code && AUTH_CODES.has(err.code)) dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: err.code }));
     throw err;
   }
   return j as T;
@@ -101,6 +101,24 @@ export const staffAdmin = <T = any>(body: Record<string, unknown>) => call<T>('a
 export const pushKey = () => call<{ public_key: string }>('push-key', undefined, 'GET');
 
 export const loadDashboard = (days = 90) => rpc<Dashboard>('dashboard', { p_days: days });
+
+// A faster first screen (9 Dec 2026): when this phone was signed in last time, the figures start
+// downloading at once, alongside the sign-in check, instead of after it. Only a flag is kept, never figures.
+const SIGNED_HINT = 'dpv-signed-in';
+let early: { p: Promise<Dashboard>; at: number } | null = null;
+export const markSignedIn = (on: boolean) => { try { if (on) localStorage.setItem(SIGNED_HINT, '1'); else localStorage.removeItem(SIGNED_HINT); } catch { /* storage blocked */ } };
+export const signedHint = () => { try { return localStorage.getItem(SIGNED_HINT) === '1'; } catch { return false; } };
+export function prefetchDashboard() {
+  if (!signedHint()) return;
+  const p = call<Dashboard>('rpc/dashboard', { p_days: 90 }, 'POST', 0, true);
+  p.catch(() => {});
+  early = { p, at: Date.now() };
+}
+/** The figures started at boot, once, if they are still fresh; else a new download. */
+export function firstDashboard(): Promise<Dashboard> {
+  const e = early; early = null;
+  return e && Date.now() - e.at < 30_000 ? e.p.catch(() => loadDashboard(90)) : loadDashboard(90);
+}
 /** A few bytes: the change counter and the business day. The dashboard is fetched only when they move. */
 export const dataVersion = () => rpc<{ v: number; day: string }>('data_version');
 /** Owner and farm manager: what was not entered on the last tracked days (the same check as the morning reminders). */

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { revealFrom, startOrigins, takeOrigin } from './ui/motion';
 import { Sky } from './ui/Sky';
 import { setScreens } from './ui/nav';
-import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, flushOutbox, forgetLegacyStorage, loadDashboard, rpc, setOutboxUser, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
+import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, firstDashboard, flushOutbox, forgetLegacyStorage, loadDashboard, markSignedIn, prefetchDashboard, rpc, setOutboxUser, signedHint, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
 import { forgetFigures, readFigures, saveFigures } from './lib/outbox';
 import { OfflineBar } from './ui/Offline';
 import { alertsFor } from './lib/metrics';
@@ -13,7 +13,10 @@ import { AlertList, AppSkeleton, Card, SkelList } from './ui/widgets';
 import { ScreenGuard } from './ui/ScreenGuard';
 import type { ViewProps } from './views/Management';
 import { TipHost, openHelp, openSearch } from './ui/Help';
-import { note, setScreen, SLOW, startTelemetry } from './lib/telemetry';
+import { note, setScreen, SLOW, startTelemetry, wasHiddenSince } from './lib/telemetry';
+
+// the figures start downloading with the sign-in check when this phone was signed in last time
+prefetchDashboard();
 
 // Each screen is loaded when it is first opened, so a phone only downloads the
 // screens its person uses (16 Nov 2026). The service worker keeps them all for offline use.
@@ -106,9 +109,15 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [offline, setOffline] = useState('');
   const last = useRef<string>('');
+  const known = useRef(false);
+  const asking = useRef<Promise<AuthStatus> | null>(null);
   const check = useCallback(async () => {
     try {
-      const s = await authStatus();
+      // several screens may report a signed-out answer at once: one question to the server answers them all
+      const q = asking.current ?? (asking.current = authStatus().finally(() => { asking.current = null; }));
+      const s = await q;
+      known.current = true;
+      if (s.state !== 'ready') markSignedIn(false);
       if (last.current === 'ready' && s.state !== 'ready') {
         setNotice(s.state === 'expired' ? 'Your session reached its 12-hour limit. Sign in again.' : s.state === 'inactive' ? 'This account was disabled.' : s.state === 'none' ? 'You were signed out.' : '');
       }
@@ -124,13 +133,16 @@ export default function App() {
   }, []);
   useEffect(() => {
     forgetLegacyStorage();
+    // field staff (9 Dec 2026): the app opens on the figures kept on this phone while the sign-in check runs;
+    // if the session has ended, the check takes them back to sign in
+    if (signedHint()) readFigures<AuthUser, Dashboard>().then((c) => { if (c && !known.current && !last.current) { last.current = 'ready'; setSt({ state: 'ready', user: c.who }); } }).catch(() => {});
     check();
     const on = () => check();
     addEventListener(AUTH_EVENT, on);
     addEventListener('online', on);
     return () => { removeEventListener(AUTH_EVENT, on); removeEventListener('online', on); };
   }, [check]);
-  const out = useCallback(async (everywhere = false) => { await endSession(everywhere); await forgetFigures(); setNotice(''); last.current = ''; await check(); }, [check]);
+  const out = useCallback(async (everywhere = false) => { markSignedIn(false); await endSession(everywhere); await forgetFigures(); setNotice(''); last.current = ''; await check(); }, [check]);
 
   if (!st) return <div className="center">{offline ? <div className="card" style={{ maxWidth: 440 }}><h3>Cannot reach Desert Pearl</h3><p className="muted">{offline}</p>
     <button className="btn" onClick={check}>Try again</button></div> : <div className="boot-mark" aria-label="Loading"><span /><span /><span /></div>}</div>;
@@ -162,16 +174,17 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
   const [err, setErr] = useState('');
   const [version, setVersion] = useState(0);
   const seen = useRef<{ v: number; day: string; at: number }>({ v: -1, day: '', at: 0 });
-  const busy = useRef(false);
+  const busy = useRef(false), first = useRef(true), fresh = useRef(false);
   /** Fetch the full dashboard (after a save, or when the data changed). */
   const reload = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     const t0 = performance.now();
     try {
-      const d = await loadDashboard(90);
+      const d = await (first.current ? firstDashboard() : loadDashboard(90));
+      first.current = false; fresh.current = true;
       const took = performance.now() - t0;
-      if (took > SLOW.figuresMs) note({ kind: 'slow', message: 'Figures slow to load', metric: Math.round(took) });
+      if (took > SLOW.figuresMs && !wasHiddenSince(t0)) note({ kind: 'slow', message: 'Figures slow to load', metric: Math.round(took) });
       seen.current = { v: Number(d.version ?? -1), day: d.today, at: Date.now() };
       setD(d); setErr(''); setStale(null); setVersion((v) => v + 1);
       if (field) saveFigures(user.id, user, d);
@@ -215,6 +228,9 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
   }, [reload]);
 
   useEffect(() => {
+    markSignedIn(true);
+    // field staff: the figures kept on this phone show at once, and the fresh ones replace them
+    if (field) readFigures<AuthUser, Dashboard>(user.id).then((c) => { if (c && !fresh.current) { setD((x) => x ?? c.data); setStale((x) => x ?? (Date.now() - c.at > 10 * 60_000 ? c.at : null)); } }).catch(() => {});
     reload();
     const every = window.setInterval(() => check(), POLL_MS);
     const vis = () => { if (document.visibilityState === 'visible') check(true); };
@@ -223,7 +239,7 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
     navigator.serviceWorker?.addEventListener('message', msg);
     addEventListener(RELOAD_EVENT, reload);
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', vis); navigator.serviceWorker?.removeEventListener('message', msg); removeEventListener(RELOAD_EVENT, reload); };
-  }, [reload, check]);
+  }, [reload, check, field, user.id]);
 
   const out = (everywhere = false) => { setD(null); signOut(everywhere); };
   if (!D && !err) return <AppSkeleton />;
