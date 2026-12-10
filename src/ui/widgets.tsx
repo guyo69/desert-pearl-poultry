@@ -3,11 +3,20 @@ import { BANDS, band, feedInfo, locColor, tankInfo, type Alert, type Band } from
 import { dshort, n0, pct, timeOf } from '../lib/format';
 import type { Dashboard, Sev } from '../lib/types';
 import { Icon } from './icons';
-import { WORK_COLOR, type Work } from './work';
+import type { Work } from './work';
 
 export const sevVar = (s: Sev | 'ok') => `var(${s === 'red' ? '--f-none' : s === 'orange' ? '--f-low' : s === 'amber' ? '--f-watch' : s === 'ok' ? '--f-full' : '--info'})`;
 /** A status colour as text (11 Dec 2026): the darker "ink" shade of the same colour, readable on white (--f-watch -> --ink-watch). */
 export const ink = (v: string) => v.replace('--f-', '--ink-');
+/**
+ * A list icon's tone (11 Dec 2026, fewer colours): one calm style for every icon, and colour only when it
+ * says something: good (on, done), warn (needs a look), bad (failed, removed), off (inactive). Accepts the
+ * old colour names (a var or a --name) so screens map onto it.
+ */
+export const av = (c?: string) => {
+  const v = (c ?? '').replace(/^var\(|\)$/g, '');
+  return `av${v === '--muted' ? ' off' : v === '--f-none' ? ' bad' : v === '--f-low' || v === '--f-watch' ? ' warn' : v === '--f-full' ? ' good' : ''}`;
+};
 export const sevClass = (s: Sev | 'ok') => `sev-${s}`;
 
 /**
@@ -39,7 +48,7 @@ export function Legend({ items }: { items: [string, string][] }) {
 }
 /** A big action button. `work` gives it the colour of its kind of work (ui/work.ts). */
 export function Tile({ icon, label, work, onClick }: { icon: string; label: string; work: Work; onClick: () => void }) {
-  return <button className={`tile w-${work}`} onClick={onClick} data-tip={`tile:${label}`}><span className="ic" style={{ background: `var(${WORK_COLOR[work]})` }}><Icon name={icon} /></span>{label}</button>;
+  return <button className={`tile w-${work}`} onClick={onClick} data-tip={`tile:${label}`}><span className="ic"><Icon name={icon} /></span>{label}</button>;
 }
 /** Nothing to show yet: say what to do, and offer the button that does it. */
 /**

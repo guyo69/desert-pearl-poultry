@@ -9,7 +9,7 @@ import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kin
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { GapsTip, unbanked } from '../ui/Gaps';
-import { Card, Empty, SkelList, sevVar } from '../ui/widgets';
+import { Card, Empty, SkelList, sevVar, av } from '../ui/widgets';
 
 const META: Record<ActivityRow['kind'], { icon: string; col: string }> = {
   collect: { icon: 'egg', col: '--l-van' }, feed: { icon: 'sack', col: '--f-low' }, water: { icon: 'drop', col: '--info' },
@@ -146,7 +146,7 @@ export function RecordRow({ D, r, canVoid, prev, gaps }: { D: Dashboard; r: Acti
   const open = () => ui.openPanel(t.title, <RecordDetail D={D} r={r} t={t} />);
   return (
     <button type="button" className={`li rec tap${r.voided ? ' void' : ''}`} onClick={open} aria-label={`${t.title}, ${t.end}. Show details`}>
-      <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
+      <span className="av"><Icon name={m.icon} /></span>
       <span className="mid"><b>{t.title}</b>
         <small>{r.voided ? 'Corrected · ' : ''}{st && <span className={`rec-state ${st.tone}`}>{st.text}</span>}{st ? ' · ' : ''}{whenWho(r)}</small></span>
       <span className="end">{t.end}</span>
@@ -245,7 +245,7 @@ export function OutstandingCredits({ D, loc, limit = 6 }: { D: Dashboard; loc?: 
     {list.length ? <div className="list">{shown.map((c) => {
       const days = Math.round((Date.parse(D.today) - Date.parse(c.since)) / 864e5);
       return <div className="li" key={`${c.location_id}|${c.customer}`}>
-        <span className="av" style={{ background: 'var(--l-lucky)' }}><Icon name="wallet" /></span>
+        <span className={av('var(--l-lucky)')}><Icon name="wallet" /></span>
         <div className="mid"><b>{c.customer}</b><small>{loc ? '' : `${locName(D, c.location_id)} · `}{c.sales} sale{c.sales === 1 ? '' : 's'} since {dlabel(c.since)}{days > 0 ? ` (${days} day${days === 1 ? '' : 's'})` : ''}{c.last_paid ? ` · last paid ${dlabel(c.last_paid)}` : ''}</small></div>
         <div className="end">{kes(Number(c.owed))}{can && <div><button className="act" onClick={() => ui.openForm(creditPaidForm(D, loc ?? null, c))}>Record payment</button></div>}</div>
       </div>; })}
@@ -277,7 +277,7 @@ export function MistakeReports({ D, version, mine }: { D: Dashboard; version: nu
       const row = m.record ? asRow(m.kind, m.record) : null, t = row ? describe(D, row) : null, label = t ? `${t.title} · ${t.end}` : kindName(m.kind);
       const ok = row ? canCorrect(row, D.today) : 'Record not found';
       return <div className="li" key={m.id}>
-        <span className="av" style={{ background: `var(${m.status === 'open' ? '--f-watch' : m.status === 'corrected' ? '--f-full' : '--muted'})` }}><Icon name={m.status === 'open' ? 'alert' : 'check'} /></span>
+        <span className={av(`var(${m.status === 'open' ? '--f-watch' : m.status === 'corrected' ? '--f-full' : '--muted'})`)}><Icon name={m.status === 'open' ? 'alert' : 'check'} /></span>
         <div className="mid"><b>{label}</b><small>{m.d ? `${dlabel(m.d)} · ` : ''}{m.by}: {m.what}</small>
           {m.status !== 'open' && <small>{m.status === 'corrected' ? 'Corrected' : 'No change'}{m.handled_by ? ` by ${m.handled_by}` : ''}{m.answer ? `: ${m.answer}` : ''}</small>}
           {m.status === 'open' && mgr && ok !== true && <small>{ok}</small>}</div>
@@ -305,7 +305,7 @@ export function ManagerChanges({ D, version }: { D: Dashboard; version: number }
       <div className="list">{shown.map((c) => {
         const start = c.kind === 'count' && c.new && (+c.new.base_n || +c.new.base_b || +c.new.base_c || +c.new.base_j) && !(+c.old.base_n || +c.old.base_b || +c.old.base_c || +c.old.base_j);
         return <div className="li" key={c.id}>
-          <span className="av" style={{ background: `var(${c.removed ? '--f-none' : start ? '--l-farm' : '--f-watch'})` }}><Icon name={c.removed ? 'x' : 'check'} /></span>
+          <span className={av(`var(${c.removed ? '--f-none' : start ? '--l-farm' : '--f-watch'})`)}><Icon name={c.removed ? 'x' : 'check'} /></span>
           <div className="mid"><b>{kindName(c.kind)}{c.location_id ? ` · ${locShort(D, c.location_id)}` : ''} · {dlabel(c.d)}</b>
             <small>{start ? 'Set as starting stock: ' : c.removed ? 'Removed: ' : ''}{changeLine(c)}</small>
             <small>{c.reason}{c.entered_by ? ` · entered by ${c.entered_by}` : ''}{c.reported_by ? ` · reported by ${c.reported_by}` : ''}</small></div>

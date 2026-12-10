@@ -9,7 +9,7 @@ import type { Dashboard } from '../lib/types';
 import { millForm, rawCountAllForm, rawCountForm, rawInForm, recipeForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Empty, Seg } from '../ui/widgets';
+import { Card, Empty, Seg, av } from '../ui/widgets';
 import { MillChart } from './charts';
 import { RecordList } from './common';
 import type { ViewProps } from './Management';
@@ -32,7 +32,7 @@ export function MillCard({ D, compact, go }: { D: Dashboard; compact?: boolean; 
     {!compact && <div className="list">{m.mats.map((x) => {
       const e = m.each.find((y) => y.id === x.id), tonnes = e?.tonnes ?? null, lim = m.limit?.id === x.id && m.started;
       const lvl = tonnes == null ? 0 : Math.min(1, tonnes / Math.max(m.batch * 3, 1));
-      return <div className="li" key={x.id}><span className="av" style={{ background: `var(${lim ? '--f-low' : '--info'})` }}><Icon name="sack" /></span>
+      return <div className="li" key={x.id}><span className={av(`var(${lim ? '--f-low' : '--info'})`)}><Icon name="sack" /></span>
         <div className="mid"><b>{x.name}</b>
           {tonnes != null && <div className="splitbar" style={{ margin: '6px 0 2px', height: 6 }}><span style={{ width: `${lvl * 100}%`, background: `var(${tonnes < m.batch ? '--f-low' : '--f-full'})` }} /></div>}
           <small>{n0(x.per_tonne)} kg a tonne{tonnes != null ? ` · enough for ${t1(tonnes)} tonnes` : ' · not in the recipe'}</small></div>

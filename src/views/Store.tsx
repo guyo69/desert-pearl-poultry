@@ -7,7 +7,7 @@ import type { Dashboard } from '../lib/types';
 import { feedCountForm, rawCountAllForm, storeFeedInForm, storeFeedIssueForm, millForm, rawInForm, storeMedInForm, storeMedIssueForm, supplyForm, supplyInForm, supplyOutForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Empty, FeedCard, Seg, Tile } from '../ui/widgets';
+import { Card, Empty, FeedCard, Seg, Tile, av } from '../ui/widgets';
 import { RecordList } from './common';
 import { ForThem, MedicineStore, StorePending } from './Farm';
 import { MillCard } from './Mill';
@@ -41,7 +41,7 @@ export function StoreHome({ D, version, go }: ViewProps) {
     {(lowMeds.length > 0 || lowSup.length > 0) && <Card title="Running low" aside={<button className="lnk" onClick={() => go('meds')}>Store items</button>}>
       <div className="list">{[...lowMeds.map((m) => ({ k: `m${m.id}`, name: m.name, stock: m.stock, unit: m.unit, reorder: m.reorder })),
         ...lowSup.map((x) => ({ k: `s${x.id}`, name: x.name, stock: x.stock, unit: x.unit, reorder: x.reorder }))].map((x) =>
-        <div className="li" key={x.k}><span className="av" style={{ background: 'var(--f-low)' }}><Icon name="alert" /></span>
+        <div className="li" key={x.k}><span className={av('var(--f-low)')}><Icon name="alert" /></span>
           <div className="mid"><b>{x.name}</b><small>Reorder at {n0(x.reorder)} {x.unit}. Tell the farm manager.</small></div>
           <div className="end">{n0(x.stock)} {x.unit}</div></div>)}</div></Card>}
     {f.stock <= 0 && <div className="banner warn"><div><b>The feed book shows no feed</b><p>Record the bags in the store with Feed received so the book matches what is there.</p></div></div>}
@@ -62,7 +62,7 @@ export function Supplies({ D }: { D: Dashboard }) {
     {list.length ? groups.map((g) => <div key={g} className="medgroup"><h4>{g}</h4>
       <div className="list">{list.filter((x) => x.category === g).map((x) => {
         const low = x.active && x.stock <= x.reorder;
-        return <div className={`li${x.active ? '' : ' void'}`} key={x.id}><span className="av" style={{ background: `var(${!x.active ? '--muted' : low ? '--f-low' : '--l-tuala'})` }}><Icon name="box" /></span>
+        return <div className={`li${x.active ? '' : ' void'}`} key={x.id}><span className={av(`var(${!x.active ? '--muted' : low ? '--f-low' : '--l-tuala'})`)}><Icon name="box" /></span>
           <div className="mid"><b>{x.name}</b><small>{x.active ? `Reorder at ${n0(x.reorder)} ${x.unit}` : 'Not in use'}</small></div>
           <div className="end">{n0(x.stock)} {x.unit}{low && <small style={{ color: 'var(--ink-low)' }}>Low</small>}
             {canEdit && <div><button className="act" onClick={() => ui.openForm(supplyForm(D, x))}>Edit</button></div>}</div></div>; })}</div></div>)

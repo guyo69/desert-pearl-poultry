@@ -256,6 +256,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `rpc_count_gaps` now also returns, for cash counts, `moved_out` (since the cash count before) and `last_out`. A short cash count with nothing recorded leaving shows Gaps, with "No money recorded going from the drawer to the bank, Till or Paybill since …" in the note.
 - A scheduled task, "Desert Pearl data check", reads the data every 3 days (7:40 am Nairobi) and reports findings to the developer. Read-only.
 
+## Fewer colours, three button levels (11 Dec 2026)
+- Research: Apple HIG (use colour sparingly; one tint for interactive things; keep red for real warnings), Material 3 button emphasis (filled for the main action, tonal for others, outlined or text for low emphasis; one main action per screen).
+- Icons: list icons (`.li .av`) and action tiles (`.tile .ic`) all use the app green on a soft green square. Colour only with meaning, via `av(...)` in widgets.tsx: good (on, done), warn (needs a look), bad (failed, removed), off (inactive). Records in the activity log are all the calm style. The "Do this next" card is always green (no more blue or purple by kind of work). Place and house colours remain in charts and location dots only. WORK_COLOR is no longer used on screens.
+- Buttons: 1. filled `.btn` for the one main action of a card or screen; 2. soft green for every other action (`.btn.alt`, `.lnk`, `.li .act`, all alike); 3. `quiet` (outline) for rarely used or undoing actions (Empty and Rename on houses, Turn off two-step sign-in, No change). The orange `yolk` button is gone (Opening balances is a normal main action).
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

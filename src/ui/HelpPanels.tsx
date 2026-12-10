@@ -13,6 +13,7 @@ import {
 import { Icon } from './icons';
 import { openHelp, openSearch, replayTips, type TabInfo } from './Help';
 import { useUI } from './ui';
+import { av } from './widgets';
 
 type UI = ReturnType<typeof useUI>;
 export interface Ctx { D: Dashboard; ui: UI; go: (t: string) => void; tabs: TabInfo[] }
@@ -171,7 +172,7 @@ export function SearchBox(c: Ctx) {
         <button className="lnk" onClick={() => openHelp(c, '')}>Open Help</button></div>
       : <div className="list search-res" id="search-results" role="listbox" ref={list}>{hits.map((h, i) => <button key={h.key} role="option" aria-selected={i === sel}
           className={`li search-hit${i === sel ? ' sel' : ''}${i === 0 ? ' top' : ''}`} onClick={() => pick(h)} onMouseEnter={() => setSel(i)}>
-          <span className="av" style={{ background: `var(${GROUP_COLOR[h.group]})` }}><Icon name={h.icon} /></span>
+          <span className={av(`var(${GROUP_COLOR[h.group]})`)}><Icon name={h.icon} /></span>
           <span className="mid"><b>{h.title}</b><small>{h.sub}</small><em className="crumb"><i>{GROUP_LABEL[h.group]}</i>{h.crumb && <span>{h.crumb}</span>}</em></span>
           <span className="go">{GROUP_VERB[h.group]}<Icon name="back" /></span></button>)}</div>}
     <p className="muted small search-keys">Enter opens the top result. On a computer, Ctrl+K opens Search from anywhere.</p>

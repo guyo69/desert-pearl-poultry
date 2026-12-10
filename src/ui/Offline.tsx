@@ -7,6 +7,7 @@ import { dlabel, timeOf } from '../lib/format';
 import { drop, entries, nairobiDay, OUTBOX_EVENT, update, type Entry } from '../lib/outbox';
 import { Icon } from './icons';
 import { useUI } from './ui';
+import { av } from './widgets';
 
 /** The entries waiting on this phone for a person, kept up to date. */
 export function useOutbox(user: string | null): Entry[] {
@@ -31,7 +32,7 @@ function Waiting({ user }: { user: string }) {
   return <div className="outbox">
     <p className="muted small" style={{ margin: 0 }}>These were saved on this phone with no connection. They are sent on their own when the connection is back, each one once.</p>
     <div className="list">{list.map((e) => <div className="li" key={e.key}>
-      <span className="av" style={{ background: `var(${e.status === 'failed' ? '--f-none' : e.status === 'held' ? '--f-low' : '--info'})` }}><Icon name={e.status === 'failed' ? 'alert' : 'clock'} /></span>
+      <span className={av(`var(${e.status === 'failed' ? '--f-none' : e.status === 'held' ? '--f-low' : '--info'})`)}><Icon name={e.status === 'failed' ? 'alert' : 'clock'} /></span>
       <div className="mid"><b>{e.label}</b><small>Made {when(e.made_at)}</small>
         {e.status === 'held' && <small className="ob-note">Made on an earlier day. Sending it now records it for today. Show it to the farm manager if it must go on its own day.</small>}
         {e.status === 'failed' && <small className="ob-note bad">Not recorded: {e.error}</small>}

@@ -10,7 +10,7 @@ import { openingForm, staffForm } from '../forms/forms';
 import { HousesFlocks } from './Flocks';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Empty, Seg, SkelList } from '../ui/widgets';
+import { Card, Empty, Seg, SkelList, av } from '../ui/widgets';
 import { BackupCodes, MfaEnroll, NewPassword, RecoveryEmail } from './Auth';
 import { MistakeReports, RecordList } from './common';
 import { MonthBooks } from './MonthBooks';
@@ -62,25 +62,25 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
   return <>{me.role !== 'manager' && me.role !== 'owner' && <MistakeReports D={D} version={D.version ?? 0} mine />}
   <Card title="My account" aside={<span className="muted">{me.display_name}{me.display_name === ROLE[me.role] ? '' : ` · ${ROLE[me.role]}`}</span>}>
     <div className="list">
-      <div className="li"><span className="av" style={{ background: 'var(--surface-2)', color: 'var(--fg)' }}><Icon name="user" /></span><div className="mid"><b>Username</b><small>{me.username}</small></div></div>
-      <div className="li"><span className="av" style={{ background: 'var(--primary)' }}><Icon name="key" /></span><div className="mid"><b>Password</b>
+      <div className="li"><span className={av('var(--surface-2)')}><Icon name="user" /></span><div className="mid"><b>Username</b><small>{me.username}</small></div></div>
+      <div className="li"><span className={av('var(--primary)')}><Icon name="key" /></span><div className="mid"><b>Password</b>
         <small>{me.password_changed_at ? `Last changed ${when(me.password_changed_at)}` : 'Set when you first signed in.'}</small></div>
         <button className="btn sm alt" onClick={changePassword}>Change</button></div>
-      {rec !== undefined && rec !== null && <div className="li"><span className="av" style={{ background: rec.email ? 'var(--f-full)' : 'var(--f-low)' }}><Icon name="inbox" /></span><div className="mid"><b>Recovery email</b>
+      {rec !== undefined && rec !== null && <div className="li"><span className={av(rec.email ? '--f-full' : '--f-low')}><Icon name="inbox" /></span><div className="mid"><b>Recovery email</b>
         <small>{rec.email ? `${rec.email} · a reset code goes here if you forget your password` : rec.mail_ready ? 'Not set. Add one so you can reset a forgotten password.' : 'Email is not switched on yet. Sage Design Lab can issue a recovery code meanwhile.'}</small></div>
         {rec.mail_ready && <button className="btn sm alt" onClick={recovery}>{rec.email ? 'Change' : 'Add'}</button>}</div>}
-      <div className="li"><span className="av" style={{ background: me.mfa_enabled ? 'var(--f-full)' : 'var(--f-low)' }}><Icon name="shield" /></span><div className="mid"><b>Two-step sign-in</b>
+      <div className="li"><span className={av(me.mfa_enabled ? '--f-full' : '--f-low')}><Icon name="shield" /></span><div className="mid"><b>Two-step sign-in</b>
         <small>{me.mfa_enabled ? `On · ${me.backup_codes_left} backup code${me.backup_codes_left === 1 ? '' : 's'} left` : 'Off. Adds a code from your phone to every sign-in.'}{me.mfa_required ? ' · required for your role' : ''}</small></div>
-        {me.mfa_enabled ? <div className="end"><button className="act" onClick={newCodes}>New codes</button>{!me.mfa_required && <button className="act" onClick={turnOff}>Turn off</button>}</div>
+        {me.mfa_enabled ? <div className="end"><button className="act" onClick={newCodes}>New codes</button>{!me.mfa_required && <button className="act quiet" onClick={turnOff}>Turn off</button>}</div>
           : <button className="btn sm" onClick={setUp2fa}>Set up</button>}</div>
-      <div className="li"><span className="av" style={{ background: 'var(--info)' }}><Icon name="bell" /></span><div className="mid"><b>Phone notifications</b>
+      <div className="li"><span className={av('var(--info)')}><Icon name="bell" /></span><div className="mid"><b>Phone notifications</b>
         <small>{push === 'on' ? 'On for this phone.' : push === 'denied' ? 'Blocked in the browser settings.' : push === 'unsupported' ? 'Not available here. On iPhone, add the app to the Home Screen first.' : 'Alerts such as low feed arrive even when the app is closed.'}</small></div>
         {push !== 'unsupported' && push !== 'denied' && <button className="btn sm alt" onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}</div>
-      {me.role !== 'owner' && <div className="li"><span className="av" style={{ background: 'var(--accent)' }}><Icon name="list" /></span><div className="mid"><b>Forms</b>
+      {me.role !== 'owner' && <div className="li"><span className={av('var(--accent)')}><Icon name="list" /></span><div className="mid"><b>Forms</b>
         <small>{ui.stepped ? 'One question at a time, with a check before saving.' : 'Every question on one page.'}</small></div>
         <button className="btn sm alt" onClick={() => { ui.setStepped(!ui.stepped); ui.toast(ui.stepped ? 'Forms now show every question on one page.' : 'Forms now ask one question at a time.'); }}>{ui.stepped ? 'All on one page' : 'One at a time'}</button></div>}
       {/* the words get the full width, the two buttons go underneath (11 Dec 2026) */}
-      <div className="li stack"><span className="av" style={{ background: 'var(--muted)' }}><Icon name="logout" /></span><div className="mid"><b>Sign out</b><small>Sessions end by themselves after 12 hours.</small></div>
+      <div className="li stack"><span className={av('var(--muted)')}><Icon name="logout" /></span><div className="mid"><b>Sign out</b><small>Sessions end by themselves after 12 hours.</small></div>
         <div className="li-btns"><button className="act" onClick={() => signOut(false)}>This device</button><button className="act" onClick={() => signOut(true)}>Everywhere</button></div></div>
     </div></Card></>;
 }
@@ -113,7 +113,7 @@ function Staff({ D }: ViewProps) {
       const locked = s.locked_until && new Date(s.locked_until) > new Date();
       const tempOver = s.must_change_password && s.temp_expires_at && new Date(s.temp_expires_at) < new Date();
       return <div className="li" key={s.id} style={s.active ? undefined : { opacity: 0.55 }}>
-        <span className="av" style={{ background: 'var(--surface-2)', color: 'var(--fg)' }}><Icon name="user" /></span>
+        <span className={av('var(--surface-2)')}><Icon name="user" /></span>
         <div className="mid"><b>{s.display_name}</b><small>{s.username} · {ROLE[s.role]}{s.location_id ? ` · ${D.locations.find((l) => l.id === s.location_id)?.short}` : ''}{!s.active ? ' · disabled' : ''}</small>
           <div className="chips">
             {locked && <span className="chip sev-red">Locked</span>}
@@ -173,7 +173,7 @@ function AppProblems() {
     {list === null ? <SkelList n={2} /> : !list.length ? <Empty icon="check">No problems reported in the last 14 days.</Empty>
       : <><p style={{ margin: '0 0 6px', fontSize: 14 }}><b>{errors} error{errors === 1 ? '' : 's'}</b> and <b>{list.filter((x) => x.kind === 'slow').length} slow spot{list.filter((x) => x.kind === 'slow').length === 1 ? '' : 's'}</b></p>
         <div className="list">{list.map((x, i) => <div className="li" key={i}>
-          <span className="av" style={{ background: `var(${x.kind === 'error' ? '--f-none' : '--f-low'})` }}><Icon name={x.kind === 'error' ? 'alert' : 'clock'} /></span>
+          <span className={av(`var(${x.kind === 'error' ? '--f-none' : '--f-low'})`)}><Icon name={x.kind === 'error' ? 'alert' : 'clock'} /></span>
           <div className="mid"><b>{x.message}</b>
             <small>{x.screen ? `${SCREEN[x.screen] ?? x.screen} · ` : ''}{x.times} time{Number(x.times) === 1 ? '' : 's'}, {x.people} {Number(x.people) === 1 ? 'person' : 'people'} ({x.roles.map((r) => ROLE_SHORT[r] ?? r).join(', ')}) · {x.devices.join(', ')}{x.slowest ? ` · slowest ${(Number(x.slowest) / 1000).toFixed(1)} s` : ''}</small>
             {open === i && x.detail && <pre className="prob-detail">{x.detail}</pre>}
@@ -192,7 +192,7 @@ export function Setup(p: ViewProps & { signOut: (everywhere?: boolean) => void }
   return <>
     <>
       {lead && !D.settings.go_live && <div className="banner warn"><div><b>Enter opening balances</b><p>On go-live morning, count eggs at every location, cash, M-Pesa and bank balances, feed and water, then enter them here.</p></div>
-        <button className="btn yolk" onClick={() => ui.openForm(openingForm(D))}>Opening balances</button></div>}
+        <button className="btn" onClick={() => ui.openForm(openingForm(D))}>Opening balances</button></div>}
       {!owner && <HousesFlocks D={D} />}
       <Staff {...p} />
       <Thresholds {...p} />

@@ -10,7 +10,7 @@ import {
 import type { Dashboard } from '../lib/types';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Delta, Empty, FeedCard, Opens, Seg, TankCard, Tile, WideTable, tap } from '../ui/widgets';
+import { Card, Delta, Empty, FeedCard, Opens, Seg, TankCard, Tile, WideTable, tap, av } from '../ui/widgets';
 import { houseDetail, rowTap } from './details';
 import { FeedStockChart, FeedUseChart, TankChart, WaterChart, houseColor } from './charts';
 import { RecordList } from './common';
@@ -46,7 +46,7 @@ export function ClerkHome({ D, version, go }: ViewProps) {
     <div className="grid2">
       <Card title="Today by house" aside={<span className="muted">{dlabel(D.today)}</span>}><div className="list">{D.houses.map((h, i) => {
         const q = collected(D, [D.today], h.id), dmg = damagedAtFarm(D, [D.today], h.id), laid = produced(D, [D.today], h.id), hens = hensNow(D, h.id), w = waterTrend(D, h.id);
-        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
+        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="egg" /></span>
           <div className="mid"><b>{h.name}<Opens /></b><small>{n0(hens)} hens · {mix(q)}{dmg ? ` · ${dmg} damaged` : ''}</small><small>Water today {n0(w.today)} L{w.avg ? ` · usual ${n0(w.avg)} L/day` : ''}</small></div>
           <div className="end">{eggs(laid)}<small>{hens ? pct(laid / hens) : '–'} so far</small></div></div>; })}</div></Card>
       <TankCard D={D} actions={<button className="btn sm alt" onClick={() => ui.openForm(tankForm(D))}><Icon name="tank" />Record tank level</button>} />
@@ -73,7 +73,7 @@ export function StorePending({ D }: { D: Dashboard }) {
   const can = D.me.role === 'clerk' || D.me.role === 'manager';
   return <Card title={D.me.role === 'clerk' ? 'Confirm what the store issued' : 'Waiting for the production clerk'} aside={<span className="chip sev-info">{list.length}</span>}>
     <div className="list">{list.map((x) => <div className="li" key={`${x.kind}${x.id}`}>
-      <span className="av" style={{ background: `var(${x.kind === 'feed' ? '--f-low' : '--l-rayan'})` }}><Icon name={x.kind === 'feed' ? 'sack' : 'syringe'} /></span>
+      <span className="av"><Icon name={x.kind === 'feed' ? 'sack' : 'syringe'} /></span>
       <div className="mid"><b>{x.kind === 'feed' ? 'Feed' : x.what} {x.house_id ? `for ${x.house}` : 'from the store'}</b><small>{n0(x.qty)} {x.unit} issued {x.d === D.today ? 'today' : dlabel(x.d)}{x.by_name ? ` by ${x.by_name}` : ''}</small></div>
       {can && <div className="end"><button className="act" onClick={() => ui.openForm(confirmIssueForm(D, x))}>Confirm</button></div>}</div>)}</div>
   </Card>;
@@ -107,12 +107,12 @@ function FeedHouses({ D }: { D: Dashboard }) {
   const can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
   const pool = D.feed_pool, left = feedWithClerk(D);
   return <Card title="Feed in each house" aside={can ? <button className="lnk" onClick={() => ui.openForm(feedEatenForm(D))}>Feed eaten</button> : <span className="muted">{dlabel(t)}</span>}>
-    {pool && <div className="li" style={{ marginBottom: 6 }}><span className="av" style={{ background: 'var(--l-farm)' }}><Icon name="sack" /></span>
+    {pool && <div className="li" style={{ marginBottom: 6 }}><span className={av('var(--l-farm)')}><Icon name="sack" /></span>
       <div className="mid"><b>With the production clerk</b><small>Issued from the store today {n0(+pool.issued_today)} kg{+pool.waiting ? ` · ${n0(+pool.waiting)} kg still to confirm` : ''}</small></div>
       <div className="end">{left === null ? '–' : `${n0(Math.max(0, left))} kg`}<small>left to feed</small></div></div>}
     <div className="list">{live.map((h, i) => {
       const f = feedHouse(D, t, h.id), hens = hensNow(D, h.id), g = hens && f.eaten ? (f.eaten * 1000) / hens : 0;
-      return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="scoop" /></span>
+      return <div className="li" key={h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="scoop" /></span>
         <div className="mid"><b>{h.name}</b><small>Eaten today {f.eaten ? `${n0(f.eaten)} kg` : 'not recorded yet'}</small>
           {g > 0 && <small>{n0(g)} g a bird{g < 90 || g > 140 ? ' · outside the usual 110 to 125 g' : ''}</small>}</div>
         <div className="end">{f.eaten ? `${n0(f.eaten)} kg` : '–'}<small>eaten</small></div></div>; })}</div>
@@ -146,7 +146,7 @@ export function Water({ D, version }: ViewProps) {
       <TankCard D={D} />
       <Card title="Drinking by house" aside={<span className="muted">yesterday vs 7-day average</span>}><div className="list">{D.houses.map((h, i) => {
         const w = waterTrend(D, h.id), hens = hensNow(D, h.id);
-        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="drop" /></span>
+        return <div {...tap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body), `${h.name}: open the detail`, 'li')} key={h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="drop" /></span>
           <div className="mid"><b>{h.name}<Opens /></b><small>{hens ? `${n0((w.yesterday / hens) * 1000)} ml per bird` : ''}{w.avg ? ` · average ${n0(w.avg)} L` : ''}</small><small>Today so far {n0(w.today)} L</small></div>
           <div className="end">{n0(w.yesterday)} L<small>{w.days >= 3 ? <Delta a={w.yesterday} b={w.avg} /> : 'building history'}</small></div></div>; })}</div>
         <div className="ok-line" style={{ background: 'var(--surface-2)' }}><Icon name="pulse" />Water to feed, last 7 days: {ratio ? `${ratio.toFixed(2)} L per kg` : 'not enough records'} (normal {s.water_ratio_min}–{s.water_ratio_max})</div>
@@ -208,7 +208,7 @@ export function MedicineStore({ D, mgmt }: { D: ViewProps['D']; mgmt: boolean })
       <h4>{g}</h4>
       <div className="list">{list.filter((m) => m.category === g).sort((a, b) => a.name.localeCompare(b.name)).map((m) => {
         const low = m.active && m.stock <= m.reorder, lvl = Math.min(1, m.stock / Math.max(1, m.reorder * 2.5));
-        return <div className={`li${m.active ? '' : ' void'}`} key={m.id}><span className="av" style={{ background: `var(${!m.active ? '--muted' : low ? '--f-low' : '--info'})` }}><Icon name="syringe" /></span>
+        return <div className={`li${m.active ? '' : ' void'}`} key={m.id}><span className={av(`var(${!m.active ? '--muted' : low ? '--f-low' : '--info'})`)}><Icon name="syringe" /></span>
           <div className="mid"><b>{m.name}</b>{m.active && <div className="splitbar" style={{ margin: '6px 0 2px', height: 6 }}><span style={{ width: `${lvl * 100}%`, background: `var(${low ? '--f-low' : '--f-full'})` }} /></div>}
             <small>{m.active ? `Reorder at ${n0(m.reorder)} ${m.unit}` : 'Not in use'}</small></div>
           <div className="end">{n0(m.stock)} {m.unit}{low && <small style={{ color: 'var(--ink-low)' }}>Low</small>}{mgmt && <div><button className="act" onClick={() => ui.openForm(medicineForm(D, m))}>Edit</button></div>}</div></div>; })}</div>
@@ -235,7 +235,7 @@ export function ClerkMeds({ D, always }: { D: Dashboard; always?: boolean }) {
       <button className="lnk" onClick={() => ui.openForm(clerkMedGiveForm(D))}>Given to a house</button>
       {list.length > 0 && <button className="lnk" onClick={() => ui.openForm(clerkMedCountForm(D))}>Count</button>}</div> : undefined}>
     {list.length ? <div className="list">{list.map((m) => <div className="li" key={m.medicine_id}>
-      <span className="av" style={{ background: `var(${m.stock < 0 ? '--f-low' : '--l-rayan'})` }}><Icon name="syringe" /></span>
+      <span className={av(`var(${m.stock < 0 ? '--f-low' : '--l-rayan'})`)}><Icon name="syringe" /></span>
       <div className="mid"><b>{m.name}</b>
         <small>From the store {n0(+m.received)} {m.unit}{+m.waiting ? ` (${n0(+m.waiting)} still to confirm)` : ''} · given to the houses {n0(+m.given)} {m.unit}</small>
         {mgmt && Math.abs(+m.adjust) > 0 && <small>Counts differ from the record by {+m.adjust > 0 ? '+' : '−'}{n0(Math.abs(+m.adjust))} {m.unit}{m.counted_on ? `, last counted ${dlabel(m.counted_on)}` : ''}</small>}</div>
@@ -253,7 +253,7 @@ function Meters({ D }: { D: Dashboard }) {
   return <Card title="Water meters" aside={<span className="muted">litres</span>}>
     <div className="list">{live.map((h, i) => {
       const m = (D.meters ?? []).find((x) => x.house_id === h.id), today = waterOn(D, [D.today], h.id);
-      return <div className="li" key={h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="drop" /></span>
+      return <div className="li" key={h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="drop" /></span>
         <div className="mid"><b>{h.name}</b><small>{m ? `Last reading ${dlabel(m.d)}${m.d === D.today ? ` at ${new Date(m.recorded_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' })}` : ''}` : 'Not read yet: the first reading starts the meter'}</small>
           <small>Drunk today {n0(today)} L</small></div>
         <div className="end">{m ? `${n0(+m.reading)} L` : '–'}

@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { useEffect, useState } from 'react';
 import { loadWeeklyReport, type WeeklyReport } from '../lib/api';
-import { AlertList, BarList, Card, Delta, Empty, FeedCard, Kpi, LocDot, Opens, Skel, SkelList, TankCard, sevClass, sevVar, tap } from '../ui/widgets';
+import { AlertList, BarList, Card, Delta, Empty, FeedCard, Kpi, LocDot, Opens, Skel, SkelList, TankCard, sevClass, sevVar, tap, av } from '../ui/widgets';
 import { HouseLayChart, PayChart, ProductionChart, SalesChart, WaterChart, houseColor } from './charts';
 import { ManagerChanges, MistakeReports, NoticeList, OutstandingCredits } from './common';
 import { MonthBooks } from './MonthBooks';
@@ -86,11 +86,11 @@ export function Alerts({ D, version, go }: ViewProps) {
     <div className="grid2"><FeedCard D={D} onOpen={canOpen('feed') ? () => go('feed') : undefined} /><TankCard D={D} onOpen={canOpen('water') ? () => go('water') : () => open(waterDetail(D, go))} /></div>
     <div className="grid2">
       <Card title="Today at the farm"><div className="list">{houses.map((x, i) => (
-        <div {...tap(() => open(houseDetail(D, x.h.id)), `${x.h.name}: open the detail`, 'li')} key={x.h.id}><span className="av" style={{ background: `var(${houseColor(i)})` }}><Icon name="egg" /></span>
+        <div {...tap(() => open(houseDetail(D, x.h.id)), `${x.h.name}: open the detail`, 'li')} key={x.h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="egg" /></span>
           <div className="mid"><b>{x.h.name}</b><small>{n0(x.hens)} hens · {mix({ ...x.q, n: 0 }) === 'none' ? 'all normal' : mix({ ...x.q, n: 0 })}</small><small>Water today {n0(x.w.today)} L · yesterday {n0(x.w.yesterday)} L</small></div>
           <div className="end">{eggs(tot(x.q))}</div></div>))}</div></Card>
       <Card title="Deliveries not yet confirmed">{D.transit.length ? <div className="list">{D.transit.map((x) => (
-        <div className="li" key={x.id}><span className="av" style={{ background: 'var(--l-tuala)' }}><Icon name="truck" /></span>
+        <div className="li" key={x.id}><span className={av('var(--l-tuala)')}><Icon name="truck" /></span>
           <div className="mid"><b>{D.locations.find((l) => l.id === x.from_loc)?.short} → {D.locations.find((l) => l.id === x.to_loc)?.short}</b><small>Sent {dlabel(x.d)}</small></div>
           <div className="end">{eggs(x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j)}{canEnter(D) && <div><button className="act" onClick={() => ui.openForm(receiveForm(D, x))}>Receive</button></div>}</div></div>))}</div>
         : <Empty icon="check">All deliveries confirmed. Eggs on the way show here until the receiver counts them.</Empty>}</Card>
@@ -116,7 +116,7 @@ export function Stock({ D }: ViewProps) {
       <tbody>{D.locations.map((l) => { const L = dayLedger(D, l.id, D.today); return <tr key={l.id} {...rowTap(() => open(placeDetail(D, l.id)))}><td><LocDot id={l.id} />{l.short}</td><td>{n0(tot(L.open))}</td><td>{v(tot(L.coll))}</td><td>{v(tot(L.recv))}</td><td>{v(tot(L.out))}</td><td>{v(tot(L.iss))}</td><td>{v(tot(L.sold))}</td><td>{v(tot(L.brk))}</td><td>{v(tot(L.adj))}</td><td><b>{n0(tot(L.close))}</b></td></tr>; })}</tbody></table></div>
       <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Each row balances: opening + collected + received − issued (sent) − out, no sale − sold − damaged ± count = on hand. Damaged at collection never enters stock.</p></Card>
     <div className="grid2">
-      <Card title="On the way">{D.transit.length ? <div className="list">{D.transit.map((x) => <div className="li" key={x.id}><span className="av" style={{ background: 'var(--l-tuala)' }}><Icon name="truck" /></span>
+      <Card title="On the way">{D.transit.length ? <div className="list">{D.transit.map((x) => <div className="li" key={x.id}><span className={av('var(--l-tuala)')}><Icon name="truck" /></span>
         <div className="mid"><b>{D.locations.find((l) => l.id === x.from_loc)?.short} → {D.locations.find((l) => l.id === x.to_loc)?.short}</b><small>Sent {dlabel(x.d)}</small></div>
         <div className="end">{eggs(x.sent_n + (x.sent_b ?? 0) + x.sent_c + x.sent_j)}{canEnter(D) && <div><button className="act" onClick={() => ui.openForm(receiveForm(D, x))}>Receive</button></div>}</div></div>)}</div> : <Empty>Nothing in transit.</Empty>}</Card>
       <Card title="Damaged eggs, last 7 days" aside={<span className="muted">collection, transit, shops</span>}>

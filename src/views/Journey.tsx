@@ -11,8 +11,8 @@ import {
 } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, Empty } from '../ui/widgets';
-import { WORK_COLOR, type Work } from '../ui/work';
+import { Card, Empty, av } from '../ui/widgets';
+import type { Work } from '../ui/work';
 
 interface Step { label: string; detail: string; done: boolean; optional?: boolean; go?: () => void; act?: string; work?: Work; icon?: string }
 
@@ -27,7 +27,7 @@ function NextUp({ next, left, extra }: { next?: Step; left: number; extra?: Step
     {extra?.go && <button className="btn alt" onClick={extra.go}>{extra.act ?? 'Start'}</button>}
   </section>;
   const w = next.work ?? 'check';
-  return <section className={`nextup w-${w}`} data-tip="next" style={{ ['--nu' as string]: `var(${WORK_COLOR[w]})` }}>
+  return <section className={`nextup w-${w}`} data-tip="next">
     <span className="nu-ic" aria-hidden="true"><Icon name={next.icon ?? 'pulse'} /></span>
     <div className="nu-t"><small>Do this next{left > 1 ? ` · ${left - 1} more after this` : ''}</small><b>{next.label}</b><p>{next.detail}</p></div>
     {next.go && <button className="btn nu-go" onClick={next.go}>{next.act ?? 'Start'}<Icon name="back" /></button>}
@@ -234,7 +234,7 @@ export function MissingDays({ D, gaps }: { D: Dashboard; gaps: Gap[] | null }) {
   return <Card tip="gaps" title="Days with gaps" aside={<span className="chip sev-amber">{gaps.length}</span>}>
     <p className="muted" style={{ margin: '0 0 8px', fontSize: 13.5 }}>{gapSummary(gaps)}.{canEnter(D) ? ' Fill a missed day from the paper book, or mark an outlet closed.' : ' The farm manager or the person on duty fills these in.'}</p>
     <div className="list">{shown.map((g) => <div className="li" key={`${g.day}-${g.scope}-${g.id}`}>
-      <span className="av" style={{ background: 'var(--f-watch)' }}><Icon name="clock" /></span>
+      <span className={av('var(--f-watch)')}><Icon name="clock" /></span>
       <div className="mid"><b>{dlabel(g.day)} · {g.name}</b><small>Not entered: {g.missing.join(', ')}</small></div>
       {canEnter(D) && <div className="end"><button className="act" onClick={() => open(g)}>Fill in</button></div>}</div>)}</div>
     {gaps.length > 5 && <button className="lnk" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${gaps.length}`}</button>}

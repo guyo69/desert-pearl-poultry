@@ -5,7 +5,7 @@ import type { Q } from '../lib/types';
 import { breakageForm, cashCountForm, countForm, creditPaidForm, dispatchForm, expenseForm, issueForm, moveForm, receiveForm, saleForm, shopDayForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { AlertList, Card, Empty, Kpi, Legend, Tile } from '../ui/widgets';
+import { AlertList, Card, Empty, Kpi, Legend, Tile, av } from '../ui/widgets';
 import { PayChart } from './charts';
 import { OutstandingCredits, RecordList } from './common';
 import { ShopSteps, VanSteps } from './Journey';
@@ -62,7 +62,7 @@ function OutletToday(p: ViewProps) {
       <p>{mix({ n: x.sent_n, b: x.sent_b ?? 0, c: x.sent_c, j: x.sent_j })} · sent {timeOf(x.recorded_at)}</p></div>
       <button className="btn" onClick={() => ui.openForm(receiveForm(D, x))}><Icon name="inbox" />Eggs arrived</button></div>)}
     <Card title="Send eggs"><div className="li" style={{ border: 0, padding: 0 }}>
-      <span className="av" style={{ background: 'var(--l-tuala)' }}><Icon name="truck" /></span>
+      <span className={av('var(--l-tuala)')}><Icon name="truck" /></span>
       <div className="mid"><b>Send to another location</b><small>They confirm the count on arrival.</small></div>
       <button className="btn sm" onClick={() => ui.openForm(dispatchForm(D, loc))}>Send eggs</button></div></Card>
     <div className="kpis">

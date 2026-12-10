@@ -10,7 +10,7 @@ import type { MonthBook } from '../lib/monthBook';
 import type { Dashboard } from '../lib/types';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { Card, SkelList } from '../ui/widgets';
+import { Card, SkelList, av } from '../ui/widgets';
 
 /** Months from the first record to this one, newest first. */
 export function monthsFrom(first: string, today: string): string[] {
@@ -57,7 +57,7 @@ export function MonthBooks({ D }: { D: Dashboard }) {
     <p className="muted" style={{ margin: '0 0 10px', fontSize: 13.5 }}>Opens with the farm's own report: Combined Summary, Location Breakdown, Outlet Sales and Revenue, Cracked Pricing, Transfers and House Flock, with its charts. Then the Daily Outlet Report for every outlet, one row a day, filled in from what the outlets entered. Stock, sales by payment mode, credit and the balance checks. A Store ledger tab follows the inventory clerk's ledger for the raw materials, and a Feed tab shows feed milled, bought and given to each house. The current month fills in as the outlets close each day.</p>
     {first === null ? <SkelList n={2} /> : <div className="list">{monthsFrom(first, D.today).map((m) => (
       <div className="li" key={m}>
-        <span className="av" style={{ background: 'var(--l-farm)' }}><Icon name="list" /></span>
+        <span className={av('var(--l-farm)')}><Icon name="list" /></span>
         <div className="mid"><b>{label(m)}</b><small>{m === thisMonth
           ? (D.today.slice(8) === '01' ? 'Today fills in at day close' : `Up to ${dlabel(yest.toISOString().slice(0, 10))}, and today once each outlet closes`)
           : 'Complete month'}</small></div>

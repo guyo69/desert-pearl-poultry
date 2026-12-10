@@ -991,3 +991,25 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .bank-check b{font-size:15px;font-weight:650}
 .bank-check span{font-size:13.5px;color:var(--muted);line-height:1.4}
 .bank-check .btn{margin-top:6px}
+
+/* ---------- fewer colours, clear order of importance (11 Dec 2026) ---------- */
+/* Icons: one calm style everywhere, the app's green on a soft green square. Colour only when it says
+   something: good (on, done), warn (needs a look), bad (failed, removed), off (inactive). Place and
+   house colours stay in charts and location dots, where they tell places apart. */
+.li .av,.role .av{background:var(--tint);color:var(--accent)}
+.li .av.good{background:color-mix(in srgb,var(--f-full) 15%,transparent);color:var(--ink-full)}
+.li .av.warn{background:color-mix(in srgb,var(--f-low) 15%,transparent);color:var(--ink-low)}
+.li .av.bad{background:color-mix(in srgb,var(--f-none) 13%,transparent);color:var(--ink-none)}
+.li .av.off{background:var(--fill);color:var(--muted)}
+.tile .ic{background:var(--tint);color:var(--accent)}
+/* the one thing to do now is always the app's green */
+.nextup{--nu:var(--accent)!important}
+.nextup .nu-go{color:var(--on-accent)}
+.nextup .nu-ic{color:var(--on-accent)}
+/* Buttons, three levels (Material 3 emphasis: filled, tonal, outlined):
+   1. main action: filled green, one per card or screen (.btn)
+   2. other actions: soft green (.btn.alt, .lnk, .li .act), all alike
+   3. quiet actions: outline only (.quiet), for rarely used or undoing actions */
+.card-h .lnk,.lnk,.li .act{background:var(--tint);color:var(--accent);font-weight:600}
+.btn.quiet,.lnk.quiet,.li .act.quiet{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.btn.quiet:hover,.lnk.quiet:hover,.li .act.quiet:hover{background:var(--tint)}
