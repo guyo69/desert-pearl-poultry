@@ -897,3 +897,7 @@ html[data-bg-paused] .sky *{animation-play-state:paused}
 .gaps-saved .gaps{text-align:center}
 .gaps-saved .gaps-note{margin-left:auto;margin-right:auto}
 @keyframes noteIn{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+/* the saved page: Done (and Add another) sit in the middle, under the tick (10 Dec 2026) */
+.sheet.done .sheet-f{justify-content:center}
+.sheet.done .sheet-f .btn{max-width:none}
+.sheet.done .sheet-f .btn:only-child{flex:0 1 320px}
