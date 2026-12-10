@@ -926,3 +926,59 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rec-acts{display:flex;gap:10px;flex-wrap:wrap}
 .rec-acts .btn{flex:1}
 .rec-detail .gaps{margin-top:0}
+
+/* ---------- status colours as text (11 Dec 2026) ---------- */
+/* the bright status colours stay on bars, dots and fills; as text they use a darker shade of the same colour
+   so they read on white (at least 4.5:1; yellow 1.5:1 before). Dark mode keeps the bright colours, which already read. */
+:root{--ink-watch:color-mix(in srgb,var(--f-watch) 45%,var(--fg));--ink-low:color-mix(in srgb,var(--f-low) 60%,var(--fg));
+  --ink-full:color-mix(in srgb,var(--f-full) 60%,var(--fg));--ink-good:color-mix(in srgb,var(--f-good) 55%,var(--fg));
+  --ink-none:color-mix(in srgb,var(--f-none) 75%,var(--fg));--ink-info:var(--info)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink-watch:var(--f-watch);--ink-low:var(--f-low);--ink-full:var(--f-full);--ink-good:var(--f-good);--ink-none:var(--f-none)}}
+:root[data-theme="dark"]{--ink-watch:var(--f-watch);--ink-low:var(--f-low);--ink-full:var(--f-full);--ink-good:var(--f-good);--ink-none:var(--f-none)}
+.up{color:var(--ink-full)} .down{color:var(--ink-none)}
+.sev-red{color:var(--ink-none)} .sev-orange{color:var(--ink-low)} .sev-amber{color:var(--ink-watch)} .sev-ok{color:var(--ink-full)}
+.rec-void,.form-err,.sheet-f .err,.sec-bad,.ob-note.bad{color:var(--ink-none)}
+
+/* ---------- the floating button and its jobs (11 Dec 2026) ---------- */
+.fab{overflow:hidden;transition:transform .2s var(--ease),box-shadow .2s,padding .28s var(--ease),width .28s var(--ease),border-radius .28s var(--ease)}
+.fab svg{flex:none;width:22px;height:22px;stroke-width:2.4;transition:transform .28s var(--spring)}
+.fab .fab-l{white-space:nowrap;transition:opacity .2s,max-width .28s var(--ease);max-width:120px}
+.fab.mini,.fab.open{height:56px;width:56px;padding:0;border-radius:28px;justify-content:center;gap:0}
+.fab.mini .fab-l,.fab.open .fab-l{opacity:0;max-width:0}
+.fab.open{z-index:41}
+.fab.open svg{transform:rotate(90deg)}
+.dial-scrim{position:fixed;inset:0;z-index:39;background:color-mix(in srgb,var(--bg) 70%,transparent);
+  backdrop-filter:blur(6px) saturate(.9);-webkit-backdrop-filter:blur(6px) saturate(.9);animation:fadeIn .2s var(--ease) both}
+.dial{position:fixed;z-index:40;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(66px + 56px + 18px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.dial button{display:flex;align-items:center;gap:12px;border:0;background:none;padding:0;font:inherit;color:var(--fg);cursor:pointer;
+  animation:dialIn .26s var(--spring) both}
+.dial .dial-l{background:var(--surface);padding:9px 14px;border-radius:12px;font-size:16px;font-weight:600;letter-spacing:-.01em;
+  box-shadow:0 6px 18px -8px rgba(12,30,18,.35),inset 0 0 0 .5px var(--line)}
+.dial .dial-i{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--surface);color:var(--accent);
+  box-shadow:0 6px 18px -8px rgba(12,30,18,.35),inset 0 0 0 .5px var(--line);margin-right:2px}
+.dial .dial-i svg{width:24px;height:24px;stroke-width:2}
+.dial button.main .dial-i{background:var(--accent);color:var(--on-accent)}
+.dial button:active .dial-i,.dial button:active .dial-l{transform:scale(.95)}
+.dial button:focus-visible{outline:none}
+.dial button:focus-visible .dial-l{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes dialIn{from{opacity:0;transform:translateY(10px) scale(.94)}}
+@keyframes fadeIn{from{opacity:0}}
+@media (min-width:960px){.dial{bottom:calc(28px + 56px + 18px + env(safe-area-inset-bottom,0px));right:calc(32px + env(safe-area-inset-right,0px))}}
+
+/* ---------- a row whose buttons go under the words (11 Dec 2026) ---------- */
+.li.stack{flex-wrap:wrap;row-gap:8px}
+.li.stack .mid{flex:1 1 calc(100% - 56px)}
+.li.stack .li-btns{flex-basis:100%;display:flex;gap:10px;padding-left:44px}
+.li.stack .li-btns .act{flex:1;justify-content:center;margin-top:0;min-height:44px;font-size:15px}
+
+/* ---------- tables wider than the phone (11 Dec 2026) ---------- */
+/* a soft shadow at an edge appears only when there is more to swipe that way (scroll shadows, no script) */
+.tblw{background:
+  linear-gradient(90deg,var(--surface) 30%,transparent) left center / 28px 100% no-repeat local,
+  linear-gradient(270deg,var(--surface) 30%,transparent) right center / 28px 100% no-repeat local,
+  radial-gradient(farthest-side at 0 50%,color-mix(in srgb,var(--fg) 16%,transparent),transparent) left center / 12px 100% no-repeat scroll,
+  radial-gradient(farthest-side at 100% 50%,color-mix(in srgb,var(--fg) 16%,transparent),transparent) right center / 12px 100% no-repeat scroll}
+.tblw.sticky1 th:first-child,.tblw.sticky1 td:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+.swipe-hint{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.swipe-hint svg{width:15px;height:15px}

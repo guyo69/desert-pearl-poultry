@@ -20,6 +20,7 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'pos.sale', tab: 'today', target: 'tile:Record sale', title: 'Record every sale', text: 'Cash, M-Pesa, Paybill or credit, as it happens.' },
     { id: 'pos.close', tab: 'today', target: 'step:Close the day', title: 'Close the day', text: 'At closing time, count the eggs left and the cash.' },
     { id: 'pos.week', tab: 'today', target: 'week', title: 'Your week', text: 'Each tick is a day with every step entered.' },
+    { id: 'pos.dial', tab: '*', target: 'fab', title: 'Your main jobs', text: 'Tap + Record for your main jobs, most used nearest your thumb.' },
     { id: 'pos.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   van: [
@@ -27,17 +28,17 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'van.steps', tab: 'today', target: 'steps', title: 'Your day on the van', text: 'Work down this list. Each step turns green when it is done.' },
     { id: 'van.load', tab: 'today', target: 'tile:Eggs loaded', title: 'Count your load', text: 'Count what was loaded before you leave the farm.' },
     { id: 'van.deliver', tab: 'today', target: 'tile:Deliver eggs', title: 'Deliver at each stop', text: 'Record what you leave. The outlet confirms it.' },
-    { id: 'van.sale', tab: 'today', target: 'tile:Record sale', title: 'Sales on the road', text: 'Record each sale as it happens.' },
     { id: 'van.week', tab: 'today', target: 'week', title: 'Your week', text: 'Each tick is a day with every step entered.' },
+    { id: 'van.dial', tab: '*', target: 'fab', title: 'Your main jobs', text: 'Tap + Record for your main jobs, most used nearest your thumb.' },
     { id: 'van.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   clerk: [
     { id: 'clerk.next', tab: 'home', target: 'next', title: 'Start here', text: 'The big button is the one thing to do now.' },
     { id: 'clerk.steps', tab: 'home', target: 'steps', title: 'Your farm day, in order', text: 'Work down this list. Each step turns green when it is done.' },
     { id: 'clerk.eggs', tab: 'home', target: 'tile:Egg collection', title: 'Collect and grade', text: 'Normal, cracked, jumbo and damaged, house by house.' },
-    { id: 'clerk.eaten', tab: 'home', target: 'tile:Feed eaten', title: 'Feed eaten', text: 'Each day, what the birds in each house ate.' },
-    { id: 'clerk.counter', tab: 'home', target: 'tile:Record sale', title: 'You run the farm counter', text: 'Open count, sales and close, as at an outlet.' },
+    { id: 'clerk.counter', tab: 'home', target: 'tile:Record sale', title: 'You run the farm counter', text: 'Record sales, then count at closing, as at an outlet.' },
     { id: 'clerk.meter', tab: 'home', target: 'tile:Water meter', title: 'Read the water meters', text: 'Litres on each meter. The app works out what was drunk.' },
+    { id: 'clerk.dial', tab: '*', target: 'fab', title: 'Your main jobs', text: 'Tap + Record for your main jobs, most used nearest your thumb.' },
     { id: 'clerk.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   store: [
@@ -45,8 +46,8 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'store.in', tab: 'store', target: 'tile:Feed received', title: 'Deliveries first', text: 'Count the bags as they come off the lorry.' },
     { id: 'store.issue2', tab: 'store', target: 'tile:Issue feed', title: 'Feed to the production clerk', text: 'No house to choose. The production clerk confirms it.' },
     { id: 'store.mill', tab: 'store', target: 'tile:Feed milled', title: 'After each mixing', text: 'Enter the tonnes. The recipe works out the rest.' },
-    { id: 'store.count', tab: 'store', target: 'tile:Count the feed store', title: 'Count the feed store', text: 'Bags of each size and loose feed, whenever you count.' },
     { id: 'store.millcard', tab: 'mill', target: 'mill', title: 'What you can mill', text: 'Tonnes the store can make now, and what runs out first.' },
+    { id: 'store.dial', tab: '*', target: 'fab', title: 'Your main jobs', text: 'Tap + Record for your main jobs, most used nearest your thumb.' },
     { id: 'store.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
   manager: [

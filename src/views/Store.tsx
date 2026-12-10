@@ -64,7 +64,7 @@ export function Supplies({ D }: { D: Dashboard }) {
         const low = x.active && x.stock <= x.reorder;
         return <div className={`li${x.active ? '' : ' void'}`} key={x.id}><span className="av" style={{ background: `var(${!x.active ? '--muted' : low ? '--f-low' : '--l-tuala'})` }}><Icon name="box" /></span>
           <div className="mid"><b>{x.name}</b><small>{x.active ? `Reorder at ${n0(x.reorder)} ${x.unit}` : 'Not in use'}</small></div>
-          <div className="end">{n0(x.stock)} {x.unit}{low && <small style={{ color: 'var(--f-low)' }}>Low</small>}
+          <div className="end">{n0(x.stock)} {x.unit}{low && <small style={{ color: 'var(--ink-low)' }}>Low</small>}
             {canEdit && <div><button className="act" onClick={() => ui.openForm(supplyForm(D, x))}>Edit</button></div>}</div></div>; })}</div></div>)
       : <Empty icon="box">No supplies yet. Use Supplies received when the first delivery of trays, packaging or cleaning items arrives.</Empty>}
     {retired > 0 && <button className="lnk" style={{ marginTop: 8 }} onClick={() => setOld(!old)}>{old ? 'Hide items not in use' : `Show ${retired} not in use`}</button>}

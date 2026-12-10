@@ -5,12 +5,14 @@ import { setScreens } from './ui/nav';
 import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, firstDashboard, flushOutbox, forgetLegacyStorage, loadDashboard, markSignedIn, prefetchDashboard, rpc, setOutboxUser, signedHint, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
 import { forgetFigures, readFigures, saveFigures } from './lib/outbox';
 import { OfflineBar } from './ui/Offline';
-import { alertsFor } from './lib/metrics';
+import { alertsFor, isVan } from './lib/metrics';
 import type { Dashboard, Role } from './lib/types';
 import { Icon } from './ui/icons';
 import { UIProvider, useUI } from './ui/ui';
 import { AlertList, AppSkeleton, Card, SkelList } from './ui/widgets';
 import { ScreenGuard } from './ui/ScreenGuard';
+import { Dial, type Job } from './ui/Dial';
+import type { FormSpec } from './ui/ui';
 import type { ViewProps } from './views/Management';
 import { TipHost, openHelp, openSearch } from './ui/Help';
 import { note, setScreen, SLOW, startTelemetry, wasHiddenSince } from './lib/telemetry';
@@ -297,10 +299,34 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
   };
   const loc = D.locations.find((l) => l.id === D.me.location_id);
   const forms = () => import('./forms/forms');
-  // the production clerk's counter screens get the sale button; the farm screens, egg collection
-  const fab = D.me.role === 'clerk' && (tab === 'psales' || tab === 'pmoney') ? { icon: 'plus', label: 'Sale', f: () => forms().then((m) => ui.openForm(m.saleForm(D, 'FARM'))) }
-    : D.me.role === 'clerk' ? { icon: 'egg', label: 'Collection', f: () => forms().then((m) => ui.openForm(m.collectForm(D))) }
-    : D.me.role === 'pos' ? { icon: 'plus', label: 'Sale', f: () => forms().then((m) => ui.openForm(m.saleForm(D, D.me.location_id!))) } : null;
+  // the floating button opens each person's main jobs, the most used first (11 Dec 2026)
+  const open = (f: (m: typeof import('./forms/forms')) => FormSpec | null) => () => { forms().then((m) => { const x = f(m); if (x) ui.openForm(x); }); };
+  const here = D.me.location_id ?? '';
+  const waiting = D.transit.filter((x) => x.to_loc === here);
+  const jobs: Job[] = D.me.role === 'clerk' ? [
+    { icon: 'egg', label: 'Egg collection', go: open((m) => m.collectForm(D)) },
+    { icon: 'receipt', label: 'Sale', go: open((m) => m.saleForm(D, 'FARM')) },
+    { icon: 'bird', label: 'Deaths', go: open((m) => m.mortForm(D)) },
+    { icon: 'drop', label: 'Water meter', go: open((m) => m.waterMeterForm(D)) },
+    { icon: 'scoop', label: 'Feed eaten', go: open((m) => m.feedEatenForm(D)) }]
+    : D.me.role === 'store' ? [
+    { icon: 'sack', label: 'Issue feed', go: open((m) => m.storeFeedIssueForm(D)) },
+    { icon: 'inbox', label: 'Feed received', go: open((m) => m.storeFeedInForm(D)) },
+    { icon: 'syringe', label: 'Issue medicine', go: open((m) => m.storeMedIssueForm(D)) },
+    { icon: 'count', label: 'Count the feed store', go: open((m) => m.feedCountForm(D)) }]
+    : D.me.role === 'pos' && isVan(D, here) ? [
+    { icon: 'receipt', label: 'Sale', go: open((m) => m.saleForm(D, here)) },
+    ...(waiting.length ? [{ icon: 'inbox', label: 'Eggs loaded', go: open((m) => m.receiveForm(D, waiting[0])) }] : []),
+    { icon: 'truck', label: 'Deliver eggs', go: open((m) => m.dispatchForm(D, here)) },
+    { icon: 'count', label: 'Drop off what is left', go: open((m) => m.dispatchForm(D, here, { leftover: true })) },
+    { icon: 'wallet', label: 'Expense', go: open((m) => m.expenseForm(D, here, false)) }]
+    : D.me.role === 'pos' ? [
+    { icon: 'receipt', label: 'Sale', go: open((m) => m.saleForm(D, here)) },
+    ...(waiting.length ? [{ icon: 'inbox', label: 'Eggs arrived', go: open((m) => m.receiveForm(D, waiting[0])) }] : []),
+    { icon: 'truck', label: 'Send eggs', go: open((m) => m.dispatchForm(D, here)) },
+    { icon: 'wallet', label: 'Expense', go: open((m) => m.expenseForm(D, here, false)) },
+    { icon: 'count', label: 'Close the day', go: open((m) => m.countForm(D, here)) }]
+    : [];
   const title = TABS[tab].label === 'Home' || TABS[tab].label === 'Today' ? loc?.name ?? 'Desert Pearl' : TABS[tab].label;
   const props = { D, version, go, signOut };
   const tabInfo = [...tabs, ...(tabs.includes('me') || tabs.includes('settings') ? [] : ['me'])].map((k) => ({ key: k, label: TABS[k].label, icon: TABS[k].icon }));
@@ -336,7 +362,7 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
     <nav className="bnav" aria-label="Sections">{tabs.slice(0, tabs.length > 4 ? 4 : 5).map((t) => <button key={t} aria-current={tab === t} onClick={() => go(t)} data-tip={`tab:${t}`}><span className="pill"><Icon name={TABS[t].icon} /></span><span>{TABS[t].label}</span></button>)}
       {tabs.length > 4 && <button aria-current={!tabs.slice(0, 4).includes(tab)} onClick={() => setDrawer(true)} data-tip="tab:more"><span className="pill"><Icon name="menu" /></span><span>More</span></button>}</nav>
     <TipHost D={D} tab={tab} paused={drawer || !online} />
-    {fab && <button className="fab" onClick={fab.f} data-tip="fab"><Icon name={fab.icon} />{fab.label}</button>}
+    {jobs.length > 0 && !drawer && <Dial key={tab} jobs={jobs} />}
     {drawer && <div className="drawer" onClick={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}>
       <nav><div className="dh"><b>{D.me.display_name}</b><small>{ROLE_NAME[D.me.role]}{loc ? ` · ${loc.name}` : ''}</small></div>
         {tabs.map((t) => <button key={t} onClick={() => go(t)}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}

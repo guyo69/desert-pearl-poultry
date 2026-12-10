@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BANDS, band, feedInfo, locColor, tankInfo, type Alert, type Band } from '../lib/metrics';
 import { dshort, n0, pct, timeOf } from '../lib/format';
 import type { Dashboard, Sev } from '../lib/types';
@@ -6,6 +6,8 @@ import { Icon } from './icons';
 import { WORK_COLOR, type Work } from './work';
 
 export const sevVar = (s: Sev | 'ok') => `var(${s === 'red' ? '--f-none' : s === 'orange' ? '--f-low' : s === 'amber' ? '--f-watch' : s === 'ok' ? '--f-full' : '--info'})`;
+/** A status colour as text (11 Dec 2026): the darker "ink" shade of the same colour, readable on white (--f-watch -> --ink-watch). */
+export const ink = (v: string) => v.replace('--f-', '--ink-');
 export const sevClass = (s: Sev | 'ok') => `sev-${s}`;
 
 /**
@@ -40,6 +42,25 @@ export function Tile({ icon, label, work, onClick }: { icon: string; label: stri
   return <button className={`tile w-${work}`} onClick={onClick} data-tip={`tile:${label}`}><span className="ic" style={{ background: `var(${WORK_COLOR[work]})` }}><Icon name={icon} /></span>{label}</button>;
 }
 /** Nothing to show yet: say what to do, and offer the button that does it. */
+/**
+ * A table wider than the phone (11 Dec 2026): the first column stays put while the rest swipes,
+ * and a short line says what is further right until it has been seen.
+ */
+export function WideTable({ hint, children }: { hint: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(el); el.addEventListener('scroll', check, { passive: true });
+    return () => { ro?.disconnect(); el.removeEventListener('scroll', check); };
+  }, []);
+  return <><div className="tblw sticky1" ref={box}>{children}</div>
+    {more && <p className="swipe-hint"><Icon name="swap" />{hint}</p>}</>;
+}
+
 export function Empty({ children, icon, action }: { children: ReactNode; icon?: string; action?: ReactNode }) {
   return <div className="empty">{icon && <Icon name={icon} />}<span>{children}</span>{action}</div>;
 }
@@ -83,7 +104,7 @@ export function FeedCard({ D, actions, onOpen }: { D: Dashboard; actions?: React
     <section {...tap(onOpen, 'Feed buffer: open the feed screen', 'card feed')} aria-label={onOpen ? undefined : 'Feed buffer'}>
       <div className="head">
         <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Feed buffer · Layers feed{onOpen && <Opens />}</div>
-          <div className="bigpct" style={{ color: `var(${f.band.color})` }}>{pct(f.level, 0)}</div>
+          <div className="bigpct" style={{ color: `var(${ink(f.band.color)})` }}>{pct(f.level, 0)}</div>
           <div className="kg">{n0(f.stockBags)} bags in store of {n0(f.targetBags)}-bag weekly buffer</div></div>
         <span className={`chip ${sevClass(f.band.sev)}`}><span className="dot" />{f.band.label}</span>
       </div>
@@ -108,7 +129,7 @@ export function TankCard({ D, actions, onOpen }: { D: Dashboard; actions?: React
     <section {...tap(onOpen, 'Water tank: open the water screen', 'card feed')} aria-label={onOpen ? undefined : 'Water tank'}>
       <div className="head">
         <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Water tank · read {dshort(t.at.slice(0, 10)) === dshort(D.today) ? `today ${timeOf(t.at)}` : dshort(t.at.slice(0, 10))}{onOpen && <Opens />}</div>
-          <div className="bigpct" style={{ color: `var(${b.color})` }}>{pct(t.level, 0)}</div>
+          <div className="bigpct" style={{ color: `var(${ink(b.color)})` }}>{pct(t.level, 0)}</div>
           <div className="kg">{n0(t.litres)} L of {n0(t.cap)} L</div>
           {t.drunk > 0 && <div className="muted" style={{ fontSize: 12.5 }}>Reading {n0(t.reading)} L, less {n0(t.drunk)} L drunk since</div>}</div>
         <span className={`chip ${sevClass(b.sev)}`}><span className="dot" />{b.label}</span>

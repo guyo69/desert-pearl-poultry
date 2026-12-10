@@ -1,5 +1,6 @@
 // Every data-entry form in the app. Each returns a FormSpec; the database
 // function behind it re-checks everything, so these checks are for speed only.
+import { ink } from '../ui/widgets';
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
 import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
@@ -12,7 +13,7 @@ const houseOpts = (D: Dashboard): [string, string][] => D.houses.map((h) => [h.i
 const houseNameOpts = (D: Dashboard): [string, string][] => [['Both', 'All houses'], ...D.houses.map((h): [string, string] => [h.name, h.name])];
 const Row = ({ l, r }: { l: React.ReactNode; r: React.ReactNode }) => <div><span>{l}</span><b>{r}</b></div>;
 const Ok = ({ children }: { children: React.ReactNode }) => <div><span>{children}</span><b className="up">✓</b></div>;
-const Bad = ({ l, r }: { l: React.ReactNode; r: React.ReactNode }) => <div><span>{l}</span><b style={{ color: 'var(--f-none)' }}>{r}</b></div>;
+const Bad = ({ l, r }: { l: React.ReactNode; r: React.ReactNode }) => <div><span>{l}</span><b style={{ color: 'var(--ink-none)' }}>{r}</b></div>;
 
 /* ---------------- shared pieces ---------------- */
 const isMgmt = (D: Dashboard) => D.me.role === 'owner' || D.me.role === 'manager';
@@ -143,7 +144,7 @@ export function feedUseForm(D: Dashboard): FormSpec {
     ],
     calc: (v) => { const left = f.stock - kgOf(v), b = band(left / f.target); return <>
       <Row l="This entry" r={`${n0(kgOf(v))} kg`} />
-      <div><span>Left after this</span><b style={{ color: `var(${b.color})` }}>{n0(left / kgBag)} of {n0(f.targetBags)} bags · {pct(left / f.target, 0)}</b></div>
+      <div><span>Left after this</span><b style={{ color: `var(${ink(b.color)})` }}>{n0(left / kgBag)} of {n0(f.targetBags)} bags · {pct(left / f.target, 0)}</b></div>
       <Row l="Buffer band" r={b.label} /></>; },
     onSubmit: async (v) => {
       if (kgOf(v) <= 0) throw new Error('Enter the feed given.');
@@ -166,7 +167,7 @@ export function feedInForm(D: Dashboard): FormSpec {
     ],
     calc: (v) => { const add = v.bags * v.kgbag, b = band((f.stock + add) / f.target); return <>
       <Row l="Adds" r={`${n0(add)} kg · ${kes(v.bags * v.price)}`} />
-      <div><span>Store after delivery</span><b style={{ color: `var(${b.color})` }}>{n0((f.stock + add) / s.bag_kg)} of {n0(f.targetBags)} bags · {b.label}</b></div></>; },
+      <div><span>Store after delivery</span><b style={{ color: `var(${ink(b.color)})` }}>{n0((f.stock + add) / s.bag_kg)} of {n0(f.targetBags)} bags · {b.label}</b></div></>; },
     onSubmit: async (v) => {
       if (v.bags <= 0) throw new Error('Enter the number of bags delivered.');
       const r = await rpc<{ stock: number; band_label: string }>('rpc_feed', { p_kind: 'in', p_kg: v.bags * v.kgbag, p_bags: v.bags, p_cost: v.bags * v.price,
@@ -224,7 +225,7 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
       const kg = kgOf(v, h.id); if (!kg) return null;
       const hens = hensNow(D, h.id), g = hens ? (kg * 1000) / hens : 0;
       const odd = hens > 0 && (g < 60 || g > 180);
-      return <div key={h.id}><span>{h.name}</span><b style={odd ? { color: 'var(--f-low)' } : undefined}>{n0(kg)} kg{hens ? ` · ${n0(g)} g a bird${odd ? ', check the figure' : ''}` : ''}</b></div>;
+      return <div key={h.id}><span>{h.name}</span><b style={odd ? { color: 'var(--ink-low)' } : undefined}>{n0(kg)} kg{hens ? ` · ${n0(g)} g a bird${odd ? ', check the figure' : ''}` : ''}</b></div>;
     })}{(() => { const left = feedWithClerk(D), all = houses.reduce((a, h) => a + kgOf(v, h.id), 0);
       return left !== null && dayOf(D, v) === D.today && all > 0 ? <Row l="Feed left with the production clerk" r={`${n0(Math.max(0, left - all))} kg`} /> : null; })()}
     <Row l="Usual for laying hens" r="about 110 to 125 g a bird a day" /></>,
@@ -245,7 +246,7 @@ export function tankForm(D: Dashboard): FormSpec {
     title: 'Tank level',
     fields: [{ type: 'num', id: 'l', label: 'Litres in the tank now', suffix: 'L', hint: `Tank holds ${n0(cap)} L.${t ? ` Last reading ${n0(t.reading)} L; about ${n0(t.litres)} L now after water drunk since.` : ''}` }],
     buttons: (_v, set) => <>{[1, 0.75, 0.5, 0.25].map((p) => <button key={p} type="button" className="btn sm alt" onClick={() => set({ l: Math.round(cap * p) })}>{p === 1 ? 'Full' : `${p * 100}%`}</button>)}</>,
-    calc: (v) => { const b = band(v.l / cap); return <div><span>Level</span><b style={{ color: `var(${b.color})` }}>{pct(v.l / cap, 0)} · {b.label}</b></div>; },
+    calc: (v) => { const b = band(v.l / cap); return <div><span>Level</span><b style={{ color: `var(${ink(b.color)})` }}>{pct(v.l / cap, 0)} · {b.label}</b></div>; },
     onSubmit: async (v) => {
       const r = await rpc<{ band_label: string; level: number; notified: boolean }>('rpc_water', { p_kind: 'tank', p_litres: v.l });
       return `Tank at ${pct(r.level, 0)} (${r.band_label}).`;
@@ -456,7 +457,7 @@ export function storeFeedIssueForm(D: Dashboard): FormSpec {
     ],
     calc: (v) => { const L = bagLinesOf(v), left = f.stock - L.kg, b = band(left / f.target); return <>
       <Row l="This issue" r={L.kg ? `${linesText(L)} = ${n0(L.kg)} kg` : '0 kg'} />
-      <div><span>Left in the store</span><b style={{ color: `var(${b.color})` }}>{n0(left)} kg · {pct(left / f.target, 0)} of the buffer</b></div>
+      <div><span>Left in the store</span><b style={{ color: `var(${ink(b.color)})` }}>{n0(left)} kg · {pct(left / f.target, 0)} of the buffer</b></div>
       <Row l="Next" r="The production clerk confirms what arrived" /></>; },
     onSubmit: async (v) => {
       const L = bagLinesOf(v);

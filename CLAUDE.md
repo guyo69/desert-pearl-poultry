@@ -244,6 +244,12 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `RecordRow` is one button: icon, title, one line (a state for counts, Gaps or Short/Over, then day, time and who), amount and a chevron. Tapping opens `RecordDetail` in a sheet: the amount large, the Gaps note open, every detail line, when and who, and Correct (manager) or Report a mistake (everyone else). The Correct and Mistake? buttons are no longer on the rows.
 - Help text updated ("tap it, then Report a mistake", "tap it, then Correct"). The user guide PDFs still show the old Mistake? button on the row.
 
+## Readability pass (11 Dec 2026)
+- Status colours as text use "ink" shades (`--ink-watch`, `--ink-low`, `--ink-full`, `--ink-good`, `--ink-none`): the same colour mixed with the text colour, at least 4.5:1 on white (the bright yellow was 1.5:1). Bars, dots and fills keep the bright colours; dark mode keeps them for text too. Use `ink('--f-watch')` (widgets.tsx) for inline text colours.
+- The floating button (`ui/Dial.tsx`) is "+ Record" and opens each person's main jobs, most used nearest the thumb: clerk (Egg collection, Sale, Deaths, Water meter, Feed eaten), sales point (Sale, Eggs arrived when a delivery is on the way, Send eggs, Expense, Close the day), van (Sale, Eggs loaded when waiting, Deliver eggs, Drop off what is left, Expense), inventory clerk (Issue feed, Feed received, Issue medicine, Count the feed store). It shrinks to a round + while scrolling down. Tips: pos.dial, van.dial, clerk.dial, store.dial (clerk.eaten, store.count and van.sale tips removed to stay at seven).
+- My account, Sign out: `.li.stack` puts the buttons under the words.
+- Tables: scroll shadows on every `.tblw` show when there is more to swipe; `WideTable` (Flock health) keeps the first column fixed and says what is further right.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
