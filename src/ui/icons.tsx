@@ -47,6 +47,7 @@ const P: Record<string, JSX.Element> = {
   x: <path d="M6 6l12 12M18 6L6 18" />,
   undo: <><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /></>,
   back: <path d="M15 5l-7 7 7 7" />,
+  chev: <path d="M9 5l7 7-7 7" />,
 };
 export function Icon({ name, size, className }: { name: string; size?: number; className?: string }) {
   return (

@@ -120,22 +120,58 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, 
 /** The Nairobi day a record was entered on (UTC+3, no daylight saving). */
 const enteredOn = (r: ActivityRow) => new Date(new Date(r.recorded_at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
 
+/** When a record was made, and by whom: "Thu 29 Oct · 19:14 · Tuala Egg Shop Attendant" (entered later: "For ... · entered ..."). */
+const whenWho = (r: ActivityRow) => `${enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · ${r.by_name ?? 'System'}`;
+const voidText = (r: ActivityRow) => /^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? ''))
+  ? String(r.data.void_reason).replace(/^Corrected/, 'Corrected') : `Corrected: ${r.data.void_reason ?? ''}`;
+/** The short state shown in the row for counts (10 Dec 2026): Gaps, Short or Over; nothing when it matches. */
+const rowState = (t: ReturnType<typeof describe>, r: ActivityRow): { text: string; tone: 'warn' | 'off' } | null => {
+  if (r.voided) return null;
+  if (t.gaps) return { text: 'Gaps', tone: 'warn' };
+  const m = /(Short|Over) [^·]+$/.exec(t.sub);
+  return (r.kind === 'count' || r.kind === 'cash') && m ? { text: m[0].trim(), tone: 'off' } : null;
+};
+
+/**
+ * One record (10 Dec 2026, list and detail): the row is one tap target with the icon, what it is,
+ * when and who, and the amount; tapping it opens a sheet with every detail and the Correct or
+ * Mistake? button.
+ */
 export function RecordRow({ D, r, canVoid, prev, gaps }: { D: Dashboard; r: ActivityRow; canVoid: boolean; prev?: PrevCount | null; gaps?: CountGaps | null }) {
   const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r, prev, gaps);
-  // the farm manager corrects; everyone else (the owner too) reports a mistake to the farm manager
   void canVoid;
+  const st = rowState(t, r);
+  const open = () => ui.openPanel(t.title, <RecordDetail D={D} r={r} t={t} />);
+  return (
+    <button type="button" className={`li rec tap${r.voided ? ' void' : ''}`} onClick={open} aria-label={`${t.title}, ${t.end}. Show details`}>
+      <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
+      <span className="mid"><b>{t.title}</b>
+        <small>{r.voided ? 'Corrected · ' : ''}{st && <span className={`rec-state ${st.tone}`}>{st.text}</span>}{st ? ' · ' : ''}{whenWho(r)}</small></span>
+      <span className="end">{t.end}</span>
+      <Icon name="chev" className="rec-go" />
+    </button>
+  );
+}
+
+/** Everything about one record, in the sheet that opens from its row. */
+function RecordDetail({ D, r, t }: { D: Dashboard; r: ActivityRow; t: ReturnType<typeof describe> }) {
+  const ui = useUI();
+  // the farm manager corrects; everyone else (the owner too) reports a mistake to the farm manager
   const label = `${t.title} · ${t.end}`;
   const fix = D.me.role === 'manager' && canCorrect(r, D.today) === true;
   const report = !r.voided && D.me.role !== 'manager' && !['flock'].includes(r.kind);
-  return (
-    <div className={`li${r.voided ? ' void' : ''}`}>
-      <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
-      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}{t.more?.map((l) => <small key={l}>{l}</small>)}
-        {t.gaps && <GapsTip since={t.gaps.since} days={t.gaps.days} diff={t.gaps.diff} compact />}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
-      <div className="end">{t.end}{fix && <div><button className="act" onClick={() => ui.openForm(correctForm(D, r, label))}>Correct</button></div>}
-        {report && <div><button className="act quiet" onClick={() => ui.openForm(reportMistakeForm(r.kind, r.id, label))}>Mistake?</button></div>}</div>
-    </div>
-  );
+  const lines = [t.sub, ...(t.more ?? [])].filter(Boolean).flatMap((l) => l.split(' · '));
+  return <div className="rec-detail">
+    <div className="rec-amount">{t.end}</div>
+    {r.voided && <p className="rec-void">{voidText(r)}</p>}
+    {t.gaps && <GapsTip since={t.gaps.since} days={t.gaps.days} diff={t.gaps.diff} startOpen />}
+    {lines.length > 0 && <dl className="rec-lines">{lines.map((l, i) => <div key={i}><dd>{l}</dd></div>)}</dl>}
+    <p className="rec-meta">{whenWho(r)}</p>
+    {(fix || report) && <div className="rec-acts">
+      {fix && <button className="btn" onClick={() => ui.openForm(correctForm(D, r, label))}>Correct</button>}
+      {report && <button className="btn alt" onClick={() => ui.openForm(reportMistakeForm(r.kind, r.id, label))}>Report a mistake</button>}
+    </div>}
+  </div>;
 }
 
 /** Paged list of records, newest day first (the day a record is for, not when it was entered). Reloads when `version` changes. */

@@ -239,6 +239,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `rpc_count_gaps(p_items)`: new SECURITY DEFINER function, `_require` all signed-in roles, field staff only their own place (like rpc_count_trail). Items by id, or `{k, loc}` for the latest count at a place. Window: the day after the count before at the same place up to the count's day, at most 31 days, not before `tracking_from`. Only 'eggs' (houses at the farm) and 'sales' (sales points) count as gaps. Tests: supabase/tests/26_count_gaps.sql.
 - Not changed: the server notification "Stock count variance at ..." still gives the raw figure.
 
+## Records: list and detail (10 Dec 2026)
+- Chosen by the user (direction A, as banking and payment apps do it: Mastercard list and detail views, MX, eBay Playbook "one tap target per row").
+- `RecordRow` is one button: icon, title, one line (a state for counts, Gaps or Short/Over, then day, time and who), amount and a chevron. Tapping opens `RecordDetail` in a sheet: the amount large, the Gaps note open, every detail line, when and who, and Correct (manager) or Report a mistake (everyone else). The Correct and Mistake? buttons are no longer on the rows.
+- Help text updated ("tap it, then Report a mistake", "tap it, then Correct"). The user guide PDFs still show the old Mistake? button on the row.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

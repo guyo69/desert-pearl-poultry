@@ -33,8 +33,8 @@ export function mergeDays(list: CountGaps[]): { since: string | null; days: GapD
 }
 
 /** The chip and its note. `diff` says the difference in words for the owner and the farm manager. */
-export function GapsTip({ since, days, diff, compact }: { since: string | null; days: GapDay[]; diff?: string; compact?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function GapsTip({ since, days, diff, compact, startOpen }: { since: string | null; days: GapDay[]; diff?: string; compact?: boolean; startOpen?: boolean }) {
+  const [open, setOpen] = useState(!!startOpen);
   const id = useId(), box = useRef<HTMLSpanElement>(null), btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;

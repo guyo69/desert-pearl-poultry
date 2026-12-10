@@ -901,3 +901,28 @@ html[data-bg-paused] .sky *{animation-play-state:paused}
 .sheet.done .sheet-f{justify-content:center}
 .sheet.done .sheet-f .btn{max-width:none}
 .sheet.done .sheet-f .btn:only-child{flex:0 1 320px}
+
+/* ---------- records: list and detail (10 Dec 2026) ---------- */
+/* each row is one tap target: icon, what it is, when and who, amount; details open in a sheet */
+button.li.rec{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:56px;border-radius:12px;
+  transition:background .2s,transform .2s var(--spring)}
+button.li.rec:active{background:var(--fill);transform:scale(.99)}
+button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.li.rec .mid small{white-space:nowrap}
+.li.rec .end{font-weight:600}
+.li.rec .rec-go{width:16px;height:16px;color:var(--faint);flex:none;margin-left:-4px}
+.rec-state{font-weight:650}
+.rec-state.warn{color:color-mix(in srgb,var(--f-low) 55%,var(--fg))}
+.rec-state.off{color:var(--fg)}
+.li.rec.void .mid b{text-decoration:line-through}
+.rec-detail{display:flex;flex-direction:column;gap:12px}
+.rec-amount{font-size:30px;font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rec-void{margin:0;color:var(--f-none);font-weight:500}
+.rec-lines{margin:0;border-radius:14px;background:var(--surface-2,var(--fill));overflow:hidden}
+.rec-lines div{padding:11px 14px}
+.rec-lines div+div{border-top:.5px solid var(--line)}
+.rec-lines dd{margin:0;font-size:15.5px}
+.rec-meta{margin:0;color:var(--muted);font-size:14px}
+.rec-acts{display:flex;gap:10px;flex-wrap:wrap}
+.rec-acts .btn{flex:1}
+.rec-detail .gaps{margin-top:0}

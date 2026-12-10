@@ -111,8 +111,8 @@ export const TASKS: Record<Who, Task[]> = {
   ],
   manager: [
     { title: 'Check Alerts', steps: ['Start on Alerts: days with gaps, deliveries on the way and store issues waiting.'], action: 'go:alerts', keywords: 'morning start' },
-    { title: 'Correct a mistake', steps: ['Alerts, Mistakes reported, Correct. Or find any record, any day, and tap Correct: store records too.', 'Enter the right figures, or Remove it, with the reason.', 'The wrong record stays in the history; the owner sees each change.'], action: 'go:alerts', keywords: 'correct mistake wrong error fix typo store feed issue' },
-    { title: 'A count is off because of old records', steps: ['When records from before the app were never entered, the book is wrong, not the count.', 'Tap Correct on the count, keep the figures, and choose Stock from before the app.', 'It becomes the starting stock, not a variance.'], action: 'go:alerts', keywords: 'variance starting stock opening book wrong difference' },
+    { title: 'Correct a mistake', steps: ['Alerts, Mistakes reported, Correct. Or find any record, any day, tap it, then Correct: store records too.', 'Enter the right figures, or Remove it, with the reason.', 'The wrong record stays in the history; the owner sees each change.'], action: 'go:alerts', keywords: 'correct mistake wrong error fix typo store feed issue' },
+    { title: 'A count is off because of old records', steps: ['When records from before the app were never entered, the book is wrong, not the count.', 'Tap the count, then Correct, keep the figures, and choose Stock from before the app.', 'It becomes the starting stock, not a variance.'], action: 'go:alerts', keywords: 'variance starting stock opening book wrong difference' },
     { title: 'Fill in for a clerk', steps: ['Open Production clerk or Store: the same forms they use.', 'Each form has a date, so you can enter any day up to 62 days back.'], action: 'go:pclerk', keywords: 'clerk store inventory production fill in enter for' },
     { title: 'Fill a missed day', steps: ['Open Days with gaps and choose Fill in.', 'Enter it from the paper book, up to 62 days back.', 'Or mark an outlet closed for that day.'], action: 'go:alerts', keywords: 'gap missing earlier day' },
     { title: 'Record an expense or move money', steps: ['Expenses and banking are under Money.'], action: 'expense', keywords: 'expense money bank pay' },
@@ -142,7 +142,7 @@ const COMMON: Faq[] = [
 ];
 export const FAQS: Record<Who, Faq[]> = {
   pos: [
-    { q: 'I entered a wrong figure.', a: 'Find it in your records and tap Mistake?. Say what is right. The farm manager corrects it.' },
+    { q: 'I entered a wrong figure.', a: 'Find it in your records, tap it, then Report a mistake. Say what is right. The farm manager corrects it.' },
     { q: 'A customer will pay later.', a: 'Put the amount under Credit (pays later) with the customer\'s name. When they pay, use Credit paid.' },
     { q: 'The sale will not save.', a: 'Cash, Till, Paybill and credit must add up to the amount due.' },
     { q: 'A delivery is not showing.', a: 'The sender has not recorded it yet. Ask them to, then refresh.' },
@@ -153,14 +153,14 @@ export const FAQS: Record<Who, Faq[]> = {
     ...COMMON,
   ],
   van: [
-    { q: 'I entered a wrong figure.', a: 'Find it in your records and tap Mistake?. Say what is right. The farm manager corrects it.' },
+    { q: 'I entered a wrong figure.', a: 'Find it in your records, tap it, then Report a mistake. Say what is right. The farm manager corrects it.' },
     { q: 'Why no opening or closing count?', a: 'The van keeps no stock overnight. The app works out what is on board from loads, deliveries and sales.' },
     { q: 'A reminder says eggs are on the van.', a: 'Drop them at the farm or an outlet and record it.' },
     { q: 'An outlet says fewer arrived.', a: 'They record what arrived. The difference stays on record for the farm manager.' },
     ...COMMON,
   ],
   clerk: [
-    { q: 'I entered a wrong figure.', a: 'Find it in your records and tap Mistake?. Say what is right. The farm manager corrects it.' },
+    { q: 'I entered a wrong figure.', a: 'Find it in your records, tap it, then Report a mistake. Say what is right. The farm manager corrects it.' },
     { q: 'Where do I record feed and medicine?', a: 'The inventory clerk issues feed to you and you confirm what arrived. Then record the feed each house ate with Feed eaten.' },
     { q: 'Feed issued or feed eaten?', a: 'Issued is what left the store for you. Eaten is what the birds in each house finished. The rest is still with you.' },
     { q: 'Do I still sell at the farm counter?', a: 'Yes. Your own account now has Sales and Money. Open count in the morning, record each sale, close in the evening.' },
@@ -170,7 +170,7 @@ export const FAQS: Record<Who, Faq[]> = {
     ...COMMON,
   ],
   store: [
-    { q: 'I entered a wrong figure.', a: 'Find it in your records and tap Mistake?. Say what is right. The farm manager corrects it.' },
+    { q: 'I entered a wrong figure.', a: 'Find it in your records, tap it, then Report a mistake. Say what is right. The farm manager corrects it.' },
     { q: 'Where do I record payments?', a: 'You record quantities only. Give the delivery note to the farm manager.' },
     { q: 'An item is not in the list.', a: 'On the Received form choose New item. It is added with its first delivery.' },
     { q: 'The milling will not save.', a: 'It names the material that is short. Record the delivery or count that material, then try again.' },
@@ -181,8 +181,8 @@ export const FAQS: Record<Who, Faq[]> = {
     { q: 'A day was missed.', a: 'Days with gaps opens the right sheet. You can enter up to 62 days back.' },
     { q: 'How do I read a count?', a: 'Each count says what the app expected, what was counted, and short or over. Grades that are off show underneath. If a day was missed, it says since when.' },
     { q: 'Why is a cash count over or short?', a: 'Often a sale was entered with the wrong amount, or money was handed over without recording it. Check the day\'s sales and money moved first.' },
-    { q: 'A count shows a big variance nobody can explain.', a: 'If records from before the app were never entered, tap Correct on the count and choose Stock from before the app. It becomes the starting stock.' },
-    { q: 'The inventory clerk entered a store record wrongly.', a: 'Find it under Feed or the Feed mill and tap Correct. Every change shows to the owner.' },
+    { q: 'A count shows a big variance nobody can explain.', a: 'If records from before the app were never entered, tap the count, then Correct, and choose Stock from before the app. It becomes the starting stock.' },
+    { q: 'The inventory clerk entered a store record wrongly.', a: 'Find it under Feed or the Feed mill, tap it, then Correct. Every change shows to the owner.' },
     { q: 'I changed a price. What about old sales?', a: 'New prices apply from now. Earlier sales keep their price.' },
     { q: 'The tank keeps showing low.', a: 'Check the tank size under Settings, then record a fresh tank reading.' },
     { q: 'Why can I not see the owner in Staff?', a: 'Only the owner manages owner accounts.' },
@@ -190,7 +190,7 @@ export const FAQS: Record<Who, Faq[]> = {
     ...COMMON,
   ],
   owner: [
-    { q: 'A figure looks wrong.', a: 'Tap Mistake? on the record. The farm manager checks and corrects it.' },
+    { q: 'A figure looks wrong.', a: 'Tap the record, then Report a mistake. The farm manager checks and corrects it.' },
     { q: 'Why can I not enter a record?', a: 'The owner account is view-only, so every figure comes from the person who did the work.' },
     { q: 'A figure looks wrong.', a: 'Open Activity and pick the location. Each record shows who entered it and when.' },
     { q: 'Someone lost their two-step phone.', a: 'Settings, Staff, Manage, Reset two-step sign-in.' },
