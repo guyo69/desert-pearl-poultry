@@ -157,7 +157,9 @@ export interface TrailRow { k: 'count' | 'cash'; id: number; loc: string; d: str
 export const loadCountTrail = (days = 120) => rpc<TrailRow[]>('rpc_count_trail', { p_days: days });
 /** Days since the count before, with no sales (or, at the farm, no egg collection) entered (10 Dec 2026). */
 export interface GapDay { day: string; label: string; missing: { name: string; what: ('eggs' | 'sales')[] }[] }
-export interface CountGaps { k: 'count' | 'cash'; id: number; loc: string; d: string; since: string | null; days: GapDay[] }
+export interface CountGaps { k: 'count' | 'cash'; id: number; loc: string; d: string; since: string | null; days: GapDay[];
+  /** cash counts (11 Dec 2026): money recorded leaving the drawer since the cash count before, and the last day any did */
+  moved_out?: number; last_out?: string | null }
 /** By id (activity log) or the latest count at a place (just saved). */
 export const loadCountGaps = (items: ({ k: 'count' | 'cash'; id: number } | { k: 'count' | 'cash'; loc: string })[]) =>
   items.length ? rpcPlain<CountGaps[]>('rpc_count_gaps', { p_items: items }) : Promise.resolve([] as CountGaps[]);

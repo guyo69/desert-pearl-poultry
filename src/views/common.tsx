@@ -8,7 +8,7 @@ import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '..
 import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kindName } from '../lib/corrections';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
-import { GapsTip } from '../ui/Gaps';
+import { GapsTip, unbanked } from '../ui/Gaps';
 import { Card, Empty, SkelList, sevVar } from '../ui/widgets';
 
 const META: Record<ActivityRow['kind'], { icon: string; col: string }> = {
@@ -42,7 +42,7 @@ const gradesOff = (a: { n: number; b: number; c: number; j: number }) =>
     .map(([g, v]) => `${g}: ${eggs(Math.abs(v))} ${v < 0 ? 'short' : 'over'}`).join(' · ');
 
 /** A count that is off while days since the count before have nothing entered (10 Dec 2026). */
-export interface RowGaps { since: string | null; days: CountGaps['days']; diff: string }
+export interface RowGaps { since: string | null; days: CountGaps['days']; diff: string; cash?: { lastOut: string | null } }
 /** Egg counts and cash counts that are off, whose gaps are worth asking about. */
 export const offCount = (r: ActivityRow) => !r.voided && ((r.kind === 'count' && r.data.kind !== 'opening_balance' && t4(q(r.data, 'adj_')) !== 0)
   || (r.kind === 'cash' && +r.data.diff !== 0));
@@ -85,10 +85,12 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, 
       : x.kind === 'move' ? { title: x.note ?? 'Money moved', sub: `${accName(D, x.from_acc)} → ${accName(D, x.to_acc)}${+x.fee ? ` · charges ${n0(+x.fee)}` : ''}${x.ref ? ` · ${x.ref}` : ''}`, end: kes(+x.amount) }
       : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count variance', sub: accName(D, x.to_acc), end: kes(+x.amount) };
     case 'cash': {
-      const gapped = !!+x.diff && !!gaps?.days.length;
+      // short with nothing recorded leaving the drawer: most likely banked or sent, not recorded (11 Dec 2026)
+      const noBank = +x.diff < 0 && unbanked(gaps);
+      const gapped = !!+x.diff && (!!gaps?.days.length || noBank);
       return { title: `Cash count · ${locShort(D, x.location_id)}`, sub: `Should have ${kes(+x.expected)} · Counted ${kes(+x.counted)}${gapped ? '' : ` · ${offBy(+x.diff, true)}`}`,
         more: [gapped ? '' : sinceLine(r, prev)].filter(Boolean), end: kes(+x.counted),
-        gaps: gapped ? { since: gaps!.since, days: gaps!.days, diff: `${offBy(+x.diff, true)} against the cash book` } : undefined };
+        gaps: gapped ? { since: gaps!.since, days: gaps!.days, diff: `${offBy(+x.diff, true)} against the cash book`, cash: noBank ? { lastOut: gaps!.last_out ?? null } : undefined } : undefined };
     }
     case 'credit': return { title: `Credit paid · ${x.customer}`, sub: `${locShort(D, x.location_id)} · ${PAID_BY[x.method] ?? x.method}${x.note ? ` · ${x.note}` : ''}`, end: kes(+x.amount) };
     case 'supply': return x.kind === 'in' ? { title: `${x.item} received`, sub: x.note ?? 'Into the store', end: `+${n0(+x.qty)} ${x.unit}` }
@@ -164,7 +166,7 @@ function RecordDetail({ D, r, t }: { D: Dashboard; r: ActivityRow; t: ReturnType
   return <div className="rec-detail">
     <div className="rec-amount">{t.end}</div>
     {r.voided && <p className="rec-void">{voidText(r)}</p>}
-    {t.gaps && <GapsTip since={t.gaps.since} days={t.gaps.days} diff={t.gaps.diff} startOpen />}
+    {t.gaps && <GapsTip since={t.gaps.since} days={t.gaps.days} diff={t.gaps.diff} cash={t.gaps.cash} startOpen />}
     {lines.length > 0 && <dl className="rec-lines">{lines.map((l, i) => <div key={i}><dd>{l}</dd></div>)}</dl>}
     <p className="rec-meta">{whenWho(r)}</p>
     {(fix || report) && <div className="rec-acts">

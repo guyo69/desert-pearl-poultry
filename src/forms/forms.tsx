@@ -5,7 +5,8 @@ import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
 import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
-import type { Done, Field, FormSpec, V } from '../ui/ui';
+import { useUI, type Done, type Field, type FormSpec, type V } from '../ui/ui';
+import { Icon } from '../ui/icons';
 import { SavedCountGaps } from '../ui/Gaps';
 import { REMOVE_ONLY } from '../lib/corrections';
 
@@ -1248,15 +1249,35 @@ const countedRows = (q: Q, cash?: number) => <>
  */
 const countSaved = (loc: string, eggsOff: number, cashOff: number, title = 'Count saved'): Done => {
   const kinds = [...(eggsOff ? ['count' as const] : []), ...(cashOff ? ['cash' as const] : [])];
-  return { title, node: kinds.length ? <SavedCountGaps loc={loc} kinds={kinds} /> : undefined };
+  return { title, node: kinds.length ? <SavedCountGaps loc={loc} kinds={kinds} cashShort={cashOff < 0} /> : undefined };
 };
+
+/**
+ * Before counting the cash (11 Dec 2026): when nothing has been recorded leaving the drawer for a while,
+ * ask about banking first, so a count is not short only because the banking was never entered.
+ * Says no amounts (counts stay blind).
+ */
+function BankingCheck({ D, loc }: { D: Dashboard; loc: string }) {
+  const ui = useUI();
+  const acc = cashAcc(loc);
+  if (balance(D, acc) <= (D.settings.cash_tol ?? 0)) return null;
+  const outs = D.money_daily.filter((m) => m.account_id === acc && m.kind === 'move_out' && Math.abs(Number(m.amount)) > 0).map((m) => m.d).sort();
+  const last = outs[outs.length - 1] ?? null;
+  if (last && last >= addDays(D.today, -2)) return null;
+  return <div className="bank-check">
+    <Icon name="swap" />
+    <div><b>Banked or sent any cash{last ? ` since ${dlabel(last)}` : ''}?</b>
+      <span>{last ? 'Nothing has been recorded leaving the drawer since then.' : 'Nothing has been recorded leaving this drawer yet.'} Record it first, so the count can match.</span>
+      <button type="button" className="btn sm alt" onClick={() => ui.openForm(moveForm(D, loc))}>Record money moved</button></div>
+  </div>;
+}
 /** Close the day: the one count a day (6 Dec 2026). The next day opens with this count. */
 export function countForm(_D: Dashboard, loc: string): FormSpec {
   const fields: Field[] = [...gradeFields('')];
   fields.push({ type: 'num', id: 'cash', label: 'Cash in the drawer', suffix: 'KES', hint: 'Count the notes and coins, then enter the total.' });
   return {
     title: 'Close the day',
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the eggs left and the cash in the drawer, then enter what you see. Tomorrow starts from this count.</p>,
+    intro: <><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the eggs left and the cash in the drawer, then enter what you see. Tomorrow starts from this count.</p><BankingCheck D={_D} loc={loc} /></>,
     fields, submit: 'Close the day',
     calc: (v) => countedRows(gradesOf(v), v.cash),
     onSubmit: async (v) => {
@@ -1271,7 +1292,7 @@ export function countForm(_D: Dashboard, loc: string): FormSpec {
 export function cashCountForm(_D: Dashboard, loc: string): FormSpec {
   return {
     title: 'Count cash',
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the notes and coins in the drawer and enter the total.</p>,
+    intro: <><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the notes and coins in the drawer and enter the total.</p><BankingCheck D={_D} loc={loc} /></>,
     fields: [{ type: 'num', id: 'cash', label: 'Cash counted in the drawer', suffix: 'KES' }],
     calc: (v) => <Row l="Cash counted" r={kes(v.cash || 0)} />,
     onSubmit: async (v) => {

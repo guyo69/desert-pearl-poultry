@@ -982,3 +982,12 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tblw.sticky1 th:first-child,.tblw.sticky1 td:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
 .swipe-hint{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:13px;color:var(--muted)}
 .swipe-hint svg{width:15px;height:15px}
+
+/* ---------- before counting cash: was any banked? (11 Dec 2026) ---------- */
+.bank-check{display:flex;gap:11px;align-items:flex-start;margin-top:12px;padding:12px 13px;border-radius:14px;
+  background:color-mix(in srgb,var(--info) 9%,var(--surface));box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--info) 30%,transparent)}
+.bank-check>svg{width:20px;height:20px;flex:none;color:var(--info);margin-top:1px}
+.bank-check div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.bank-check b{font-size:15px;font-weight:650}
+.bank-check span{font-size:13.5px;color:var(--muted);line-height:1.4}
+.bank-check .btn{margin-top:6px}

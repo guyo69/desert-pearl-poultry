@@ -250,6 +250,12 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - My account, Sign out: `.li.stack` puts the buttons under the words.
 - Tables: scroll shadows on every `.tblw` show when there is more to swipe; `WideTable` (Flock health) keeps the first column fixed and says what is further right.
 
+## Banking behind cash counts (11 Dec 2026, migration 37)
+- Found in the data: no money had ever been recorded leaving any cash drawer; Rayan Fedha's cash counts were KES 25,245 short net, most likely banking not recorded.
+- Before counting cash (Close the day, Count cash): `BankingCheck` asks "Banked or sent any cash since …?" with Record money moved, when the drawer holds more than cash_tol and nothing has left it (money_daily move_out) in the last 2 days. No amounts are shown (counts stay blind).
+- `rpc_count_gaps` now also returns, for cash counts, `moved_out` (since the cash count before) and `last_out`. A short cash count with nothing recorded leaving shows Gaps, with "No money recorded going from the drawer to the bank, Till or Paybill since …" in the note.
+- A scheduled task, "Desert Pearl data check", reads the data every 3 days (7:40 am Nairobi) and reports findings to the developer. Read-only.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

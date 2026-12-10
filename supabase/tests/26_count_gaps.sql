@@ -48,3 +48,17 @@ do $$ declare g jsonb; v bigint; begin
 end $$;
 reset role;
 select 'ALL COUNT GAPS TESTS PASSED' as result;
+
+-- banking behind a cash count (migration 37): what left the drawer since the cash count before
+set role authenticated;
+select t_as('00000000-0000-0000-0000-000000000006');   -- Tuala sales point
+do $$ declare g jsonb; begin
+  perform rpc_cash_count('TUALA', 0);
+  g := rpc_count_gaps('[{"k": "cash", "loc": "TUALA"}]'::jsonb);
+  assert jsonb_array_length(g) = 1 and g->0 ? 'moved_out' and g->0 ? 'last_out', 'cash answers carry banking: ' || g::text;
+  assert (g->0->>'moved_out')::numeric >= 0, 'an amount';
+  g := rpc_count_gaps('[{"k": "count", "loc": "TUALA"}]'::jsonb);
+  assert not (g->0 ? 'moved_out'), 'egg counts do not';
+end $$;
+reset role;
+select 'ALL CASH BANKING GAPS TESTS PASSED' as result;
