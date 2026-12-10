@@ -30,9 +30,17 @@ export interface FormSpec {
   intro?: ReactNode;
   calc?: (v: V) => ReactNode;
   buttons?: (v: V, set: (patch: V) => void) => ReactNode;
-  /** Return a toast message on success; throw to show an error in the form. */
-  onSubmit: (v: V) => Promise<string | void>;
+  /** Return a toast message on success (or a Done for a saved page with more on it); throw to show an error in the form. */
+  onSubmit: (v: V) => Promise<string | void | Done>;
 }
+/** What the saved page says (10 Dec 2026): a title such as "Count saved", a line, and anything more (the Gaps chip). */
+export interface Done { title?: string; text?: string; node?: ReactNode }
+
+/** Save button feedback (10 Dec 2026): a spinner straight away, held long enough not to flicker,
+ *  then a tick held long enough to be seen before the sheet moves on. */
+const HOLD_BUSY_MS = 250, HOLD_TICK_MS = 480;
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 interface UI {
   openForm: (f: FormSpec) => void;
@@ -41,7 +49,7 @@ interface UI {
   setStepped: (on: boolean) => void;
   openPanel: (title: string, body: ReactNode) => void;
   close: () => void;
-  toast: (msg: string) => void;
+  toast: (msg: string, ok?: boolean) => void;
 }
 const Ctx = createContext<UI>(null as unknown as UI);
 export const useUI = () => useContext(Ctx);
@@ -182,8 +190,9 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
   const [raw, setRaw] = useState<V>(() => initial(spec.fields));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'busy' | 'ok' | 'later'>('idle');
   const [cur, setCur] = useState(0);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [later, setLater] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const set = useCallback((p: V) => setRaw((r) => ({ ...r, ...p })), []);
@@ -200,14 +209,30 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
   }, [at, steps, last]);
   const save = async () => {
     if (busy) return;
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setPhase('busy');
+    const t0 = performance.now();
+    // the tick: after the spinner has shown for a moment, then held so it is seen
+    const tick = async (p: 'ok' | 'later') => {
+      const left = HOLD_BUSY_MS - (performance.now() - t0);
+      if (left > 0) await wait(left);
+      setPhase(p);
+      await wait(calm() ? 150 : HOLD_TICK_MS);
+    };
     try {
       setEntryLabel(spec.title);
-      const msg = await spec.onSubmit(v);
-      if (steps) { setDone(msg || 'Saved.'); onSaved(); } else onDone(msg || 'Saved.');
+      const r = await spec.onSubmit(v);
+      await tick('ok');
+      if (r && typeof r === 'object') { setDone(r); onSaved(); }
+      else if (steps) { setDone({ text: r || '' }); onSaved(); }
+      else onDone(r || 'Saved.');
     } catch (x) {
       // no connection: the entry is kept on the phone and sent later, so this counts as saved
-      if (x instanceof QueuedError) { setLater(true); if (steps) setDone('It is sent on its own as soon as there is a connection.'); else onDone(x.message); return; }
+      if (x instanceof QueuedError) {
+        setLater(true); await tick('later');
+        if (steps) setDone({ text: 'It is sent on its own as soon as there is a connection.' }); else onDone(x.message);
+        return;
+      }
+      setPhase('idle');
       setErr(x instanceof Error ? x.message : String(x)); if (steps) setCur(last);
     }
     finally { setBusy(false); }
@@ -218,8 +243,9 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
     <div className="sheet done" role="dialog" aria-label="Saved">
       <div className="sheet-b done-b">
         <span className={`done-tick${later ? ' later' : ''}`} aria-hidden="true"><Icon name={later ? 'clock' : 'check'} /></span>
-        <h2>{later ? 'Saved on this phone' : 'Saved'}</h2>
-        <p>{done}</p>
+        <h2>{later ? 'Saved on this phone' : done.title ?? 'Saved'}</h2>
+        {done.text && <p>{done.text}</p>}
+        {done.node}
       </div>
       <div className="sheet-f">
         {spec.again && <button type="button" className="btn alt" onClick={onAgain}><Icon name="plus" />Add another</button>}
@@ -258,7 +284,11 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
         {steps && at > 0
           ? <button type="button" className="btn alt" onClick={() => setCur(at - 1)}><Icon name="back" />Back</button>
           : <button type="button" className="btn alt" onClick={onClose}>Cancel</button>}
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : steps && at < last ? 'Next' : spec.submit ?? 'Save'}</button>
+        <button type="submit" className={`btn${phase !== 'idle' ? ` saving ${phase}` : ''}`} disabled={busy} aria-busy={phase === 'busy'}>
+          {phase === 'busy' ? <><span className="spin" aria-hidden="true" />Saving</>
+            : phase === 'ok' ? <><Icon name="check" className="tick-draw" />Saved</>
+            : phase === 'later' ? <><Icon name="clock" />Saved on this phone</>
+            : steps && at < last ? 'Next' : spec.submit ?? 'Save'}</button>
       </div>
     </form>
   );
@@ -272,9 +302,10 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
   const setStepped = useCallback((on: boolean) => { setMode(on ? 'steps' : 'all'); try { localStorage.setItem(MODE, on ? 'steps' : 'all'); } catch { /* storage blocked */ } }, []);
   const [formKey, setFormKey] = useState(0);
   const [panel, setPanel] = useState<{ title: string; body: ReactNode } | null>(null);
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState<{ m: string; ok: boolean } | null>(null);
   const timer = useRef<number>();
-  const toast = useCallback((m: string) => { setMsg(m); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(''), 4500); }, []);
+  /** A short note at the bottom; `ok` adds a tick (something was saved). */
+  const toast = useCallback((m: string, ok = false) => { setMsg({ m, ok }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(null), 4500); }, []);
   // container transform (4 Dec 2026): a sheet grows out of what was tapped and closes back into it
   const scrim = useRef<HTMLDivElement>(null), origin = useRef<Origin | null>(null), closing = useRef(false);
   const close = useCallback(() => {
@@ -306,7 +337,7 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
       {(form || panel) && (
         <div className="scrim" ref={scrim} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
           {form && <FormSheet key={formKey} spec={form} stepped={stepped} onClose={close} onSaved={afterSave}
-            onAgain={() => setFormKey((k) => k + 1)} onDone={(m) => { close(); if (m) { afterSave(); toast(m); } }} />}
+            onAgain={() => setFormKey((k) => k + 1)} onDone={(m) => { close(); if (m) { afterSave(); toast(m, true); } }} />}
           {panel && (
             <div className="sheet" role="dialog" aria-label={panel.title}>
               <div className="sheet-h"><h2>{panel.title}</h2><button className="iconbtn" onClick={close} aria-label="Close"><Icon name="x" /></button></div>
@@ -315,7 +346,7 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
           )}
         </div>
       )}
-      {msg && <div className="toast" role="status">{msg}</div>}
+      {msg && <div className={`toast${msg.ok ? ' ok' : ''}`} role="status" key={msg.m}>{msg.ok && <Icon name="check" className="tick-draw" />}{msg.m}</div>}
     </Ctx.Provider>
   );
 }

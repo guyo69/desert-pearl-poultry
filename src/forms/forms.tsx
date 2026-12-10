@@ -4,7 +4,8 @@ import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
 import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
-import type { Field, FormSpec, V } from '../ui/ui';
+import type { Done, Field, FormSpec, V } from '../ui/ui';
+import { SavedCountGaps } from '../ui/Gaps';
 import { REMOVE_ONLY } from '../lib/corrections';
 
 const houseOpts = (D: Dashboard): [string, string][] => D.houses.map((h) => [h.id, h.name]);
@@ -1177,10 +1178,11 @@ export function shopDayForm(D: Dashboard, loc: string, day?: string): FormSpec {
       if (today(v) && v.cash > 0) p.cash_counted = v.cash;
       if (!Object.keys(p).length) throw new Error('Enter at least one figure.');
       const r = await rpc<{ closing?: { adj_n: number; adj_b: number; adj_c: number; adj_j: number }; cash?: { diff: number } }>('rpc_shop_day', { p_loc: loc, p_date: dateArg(D, v), p });
-      const msgs: string[] = [];
-      if (r.closing) { const d = r.closing.adj_n + r.closing.adj_b + r.closing.adj_c + r.closing.adj_j; msgs.push(d ? `stock ${d < 0 ? 'short' : 'over'} by ${eggs(Math.abs(d))}` : 'stock matches'); }
-      if (r.cash) msgs.push(r.cash.diff ? `cash ${r.cash.diff < 0 ? 'short' : 'over'} ${kes(Math.abs(r.cash.diff))}` : 'cash matches');
-      return `Day saved${onDay(D, v)}${msgs.length ? `: ${msgs.join(', ')}` : ''}.`;
+      if (r.closing || r.cash) {
+        const c = r.closing ? r.closing.adj_n + r.closing.adj_b + r.closing.adj_c + r.closing.adj_j : 0;
+        return countSaved(loc, c, r.cash?.diff ?? 0, `Day saved${onDay(D, v)}`);
+      }
+      return `Day saved${onDay(D, v)}.`;
     },
   };
 }
@@ -1238,11 +1240,14 @@ const countedRows = (q: Q, cash?: number) => <>
   <Row l="You counted" r={tot(q) ? eggs(tot(q)) : 'no eggs yet'} />
   {cash != null && <Row l="Cash counted" r={kes(cash || 0)} />}
   <div><span className="muted" style={{ fontSize: 13 }}>The app checks this against its records after you save.</span></div></>;
-const outcome = (d: number, cash?: number | null) => {
-  const m: string[] = [];
-  m.push(d ? `eggs ${d < 0 ? 'short' : 'over'} by ${eggs(Math.abs(d))}` : 'eggs match');
-  if (cash != null) m.push(cash ? `cash ${cash < 0 ? 'short' : 'over'} by ${kes(Math.abs(cash))}` : 'cash matches');
-  return m.join(', ') + ((d || cash) ? '. The farm manager can see it.' : '.');
+/**
+ * After a count (10 Dec 2026): just "Count saved" with a tick. When the count differs from the book,
+ * the Gaps chip appears if days since the count before have nothing entered; the size of a
+ * difference is for the owner and the farm manager, in the activity log.
+ */
+const countSaved = (loc: string, eggsOff: number, cashOff: number, title = 'Count saved'): Done => {
+  const kinds = [...(eggsOff ? ['count' as const] : []), ...(cashOff ? ['cash' as const] : [])];
+  return { title, node: kinds.length ? <SavedCountGaps loc={loc} kinds={kinds} /> : undefined };
 };
 /** Close the day: the one count a day (6 Dec 2026). The next day opens with this count. */
 export function countForm(_D: Dashboard, loc: string): FormSpec {
@@ -1257,7 +1262,7 @@ export function countForm(_D: Dashboard, loc: string): FormSpec {
       const q = gradesOf(v);
       const r = await rpc<{ closing: { adj_n: number; adj_b: number; adj_c: number; adj_j: number }; cash: { diff: number } }>('rpc_shop_day',
         { p_loc: loc, p_date: null, p: { closing: q, cash_counted: v.cash } });
-      return `Day closed: ${outcome(r.closing.adj_n + r.closing.adj_b + r.closing.adj_c + r.closing.adj_j, r.cash?.diff ?? 0)}`;
+      return countSaved(loc, r.closing.adj_n + r.closing.adj_b + r.closing.adj_c + r.closing.adj_j, r.cash?.diff ?? 0);
     },
   };
 }
@@ -1270,7 +1275,7 @@ export function cashCountForm(_D: Dashboard, loc: string): FormSpec {
     calc: (v) => <Row l="Cash counted" r={kes(v.cash || 0)} />,
     onSubmit: async (v) => {
       const r = await rpc<{ diff: number }>('rpc_cash_count', { p_loc: loc, p_counted: v.cash });
-      return r.diff ? `Cash counted: ${r.diff < 0 ? 'short' : 'over'} by ${kes(Math.abs(r.diff))}. The farm manager can see it.` : 'Cash counted: it matches.';
+      return countSaved(loc, 0, r.diff, 'Cash count saved');
     },
   };
 }

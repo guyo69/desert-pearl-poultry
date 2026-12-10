@@ -1,6 +1,6 @@
 // Pieces shared by several screens: activity rows, the record list, notices.
 import { useEffect, useState } from 'react';
-import { type TrailRow, loadActivity, loadCountTrail, rpc } from '../lib/api';
+import { type CountGaps, type TrailRow, loadActivity, loadCountGaps, loadCountTrail, rpc } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, timeOf } from '../lib/format';
 import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
@@ -8,6 +8,7 @@ import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '..
 import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kindName } from '../lib/corrections';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
+import { GapsTip } from '../ui/Gaps';
 import { Card, Empty, SkelList, sevVar } from '../ui/widgets';
 
 const META: Record<ActivityRow['kind'], { icon: string; col: string }> = {
@@ -40,7 +41,13 @@ const gradesOff = (a: { n: number; b: number; c: number; j: number }) =>
   ([['Normal', a.n], ['Big', a.b], ['Cracked', a.c], ['Jumbo', a.j]] as const).filter(([, v]) => v)
     .map(([g, v]) => `${g}: ${eggs(Math.abs(v))} ${v < 0 ? 'short' : 'over'}`).join(' · ');
 
-export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null): { title: string; sub: string; end: string; more?: string[] } {
+/** A count that is off while days since the count before have nothing entered (10 Dec 2026). */
+export interface RowGaps { since: string | null; days: CountGaps['days']; diff: string }
+/** Egg counts and cash counts that are off, whose gaps are worth asking about. */
+export const offCount = (r: ActivityRow) => !r.voided && ((r.kind === 'count' && r.data.kind !== 'opening_balance' && t4(q(r.data, 'adj_')) !== 0)
+  || (r.kind === 'cash' && +r.data.diff !== 0));
+
+export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, gaps?: CountGaps | null): { title: string; sub: string; end: string; more?: string[]; gaps?: RowGaps } {
   const x = r.data, house = (id: string) => D.houses.find((h) => h.id === id)?.name ?? id;
   switch (r.kind) {
     case 'collect': return { title: `${house(x.house_id)} collection`, sub: `${mix(q(x))}${+x.dmg ? ` · ${x.dmg} damaged` : ''}`, end: eggs(t4(q(x)) + (+x.dmg || 0)) };
@@ -67,15 +74,22 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null):
         sub: A ? `The book changed by ${A > 0 ? '+' : '−'}${eggs(Math.abs(A))}` : 'Matched book stock', end: eggs(C) };
       // starting stock (2 Dec 2026): stock from before the app, set by the farm manager; part of what the app had, not a variance
       const start = B ? `Includes starting stock set by the farm manager ${B > 0 ? '+' : '−'}${eggs(Math.abs(B))}${x.base_note ? `: ${x.base_note}` : ''}` : '';
+      // days with nothing entered since the count before (10 Dec 2026): "Gaps", and the difference goes in its note
+      const gapped = !!A && !!gaps?.days.length;
       return { title: `${x.kind === 'open' ? 'Opening count' : 'Closing count'} · ${where}`,
-        sub: `Should have ${eggs(C - A)} · Counted ${eggs(C)} · ${offBy(A)}`,
-        more: [gradesOff(adj), start, sinceLine(r, prev)].filter(Boolean), end: eggs(C) };
+        sub: `Should have ${eggs(C - A)} · Counted ${eggs(C)}${gapped ? '' : ` · ${offBy(A)}`}`,
+        more: [gapped ? '' : gradesOff(adj), start, gapped ? '' : sinceLine(r, prev)].filter(Boolean), end: eggs(C),
+        gaps: gapped ? { since: gaps!.since, days: gaps!.days, diff: `${offBy(A)} against the book` } : undefined };
     }
     case 'money': return x.kind === 'expense' ? { title: `Expense · ${x.category ?? ''}`, sub: `${accName(D, x.from_acc)}${x.note ? ` · ${x.note}` : ''}`, end: `−${kes(+x.amount)}` }
       : x.kind === 'move' ? { title: x.note ?? 'Money moved', sub: `${accName(D, x.from_acc)} → ${accName(D, x.to_acc)}${+x.fee ? ` · charges ${n0(+x.fee)}` : ''}${x.ref ? ` · ${x.ref}` : ''}`, end: kes(+x.amount) }
       : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count variance', sub: accName(D, x.to_acc), end: kes(+x.amount) };
-    case 'cash': return { title: `Cash count · ${locShort(D, x.location_id)}`, sub: `Should have ${kes(+x.expected)} · Counted ${kes(+x.counted)} · ${offBy(+x.diff, true)}`,
-      more: [sinceLine(r, prev)].filter(Boolean), end: kes(+x.counted) };
+    case 'cash': {
+      const gapped = !!+x.diff && !!gaps?.days.length;
+      return { title: `Cash count · ${locShort(D, x.location_id)}`, sub: `Should have ${kes(+x.expected)} · Counted ${kes(+x.counted)}${gapped ? '' : ` · ${offBy(+x.diff, true)}`}`,
+        more: [gapped ? '' : sinceLine(r, prev)].filter(Boolean), end: kes(+x.counted),
+        gaps: gapped ? { since: gaps!.since, days: gaps!.days, diff: `${offBy(+x.diff, true)} against the cash book` } : undefined };
+    }
     case 'credit': return { title: `Credit paid · ${x.customer}`, sub: `${locShort(D, x.location_id)} · ${PAID_BY[x.method] ?? x.method}${x.note ? ` · ${x.note}` : ''}`, end: kes(+x.amount) };
     case 'supply': return x.kind === 'in' ? { title: `${x.item} received`, sub: x.note ?? 'Into the store', end: `+${n0(+x.qty)} ${x.unit}` }
       : { title: `${x.item} issued`, sub: `${x.purpose ?? ''}${x.note ? ` · ${x.note}` : ''}`, end: `−${n0(+x.qty)} ${x.unit}` };
@@ -106,8 +120,8 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null):
 /** The Nairobi day a record was entered on (UTC+3, no daylight saving). */
 const enteredOn = (r: ActivityRow) => new Date(new Date(r.recorded_at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
 
-export function RecordRow({ D, r, canVoid, prev }: { D: Dashboard; r: ActivityRow; canVoid: boolean; prev?: PrevCount | null }) {
-  const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r, prev);
+export function RecordRow({ D, r, canVoid, prev, gaps }: { D: Dashboard; r: ActivityRow; canVoid: boolean; prev?: PrevCount | null; gaps?: CountGaps | null }) {
+  const ui = useUI(), m = META[r.kind] ?? META.money, t = describe(D, r, prev, gaps);
   // the farm manager corrects; everyone else (the owner too) reports a mistake to the farm manager
   void canVoid;
   const label = `${t.title} · ${t.end}`;
@@ -116,7 +130,8 @@ export function RecordRow({ D, r, canVoid, prev }: { D: Dashboard; r: ActivityRo
   return (
     <div className={`li${r.voided ? ' void' : ''}`}>
       <span className="av" style={{ background: `var(${m.col})` }}><Icon name={m.icon} /></span>
-      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}{t.more?.map((l) => <small key={l}>{l}</small>)}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
+      <div className="mid"><b>{t.title}</b>{t.sub && <small>{t.sub}</small>}{t.more?.map((l) => <small key={l}>{l}</small>)}
+        {t.gaps && <GapsTip since={t.gaps.since} days={t.gaps.days} diff={t.gaps.diff} compact />}<small>{enteredOn(r) === r.d ? `${dlabel(r.d)} · ${timeOf(r.recorded_at)}` : `For ${dlabel(r.d)} · entered ${dlabel(enteredOn(r))} ${timeOf(r.recorded_at)}`} · {r.by_name ?? 'System'}{r.voided ? ` · ${/^(corrected|delivery corrected|cash count corrected)/i.test(String(r.data.void_reason ?? '')) ? String(r.data.void_reason).replace(/^Corrected/, 'corrected') : `corrected: ${r.data.void_reason ?? ''}`}` : ''}</small></div>
       <div className="end">{t.end}{fix && <div><button className="act" onClick={() => ui.openForm(correctForm(D, r, label))}>Correct</button></div>}
         {report && <div><button className="act quiet" onClick={() => ui.openForm(reportMistakeForm(r.kind, r.id, label))}>Mistake?</button></div>}</div>
     </div>
@@ -131,6 +146,8 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
   const kind = kinds?.length === 1 ? kinds[0] : null;
   // the count before each count at the same place, for "Since the last count on ..." (6 Dec 2026)
   const [trail, setTrail] = useState<Map<string, PrevCount>>(new Map());
+  // the gaps behind counts that are off (10 Dec 2026), asked once for the counts on screen
+  const [gaps, setGaps] = useState<Map<string, CountGaps>>(new Map());
   useEffect(() => {
     let live = true;
     loadCountTrail().then((t) => {
@@ -150,6 +167,15 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
     loadActivity({ limit, loc: loc ?? null, kind }).then((r) => { if (live) { setRows(r); setMore(r.length === limit); } }).catch((e) => live && setErr(e.message));
     return () => { live = false; };
   }, [version, loc, kind, limit]);
+  useEffect(() => {
+    const ask = (rows ?? []).filter((r) => offCount(r) && !gaps.has(`${r.kind}${r.id}`)).slice(0, 60)
+      .map((r) => ({ k: r.kind as 'count' | 'cash', id: r.id }));
+    if (!ask.length) return;
+    let live = true;
+    loadCountGaps(ask).then((g) => { if (live) setGaps((m) => { const n = new Map(m); for (const x of g) n.set(`${x.k}${x.id}`, x); return n; }); }).catch(() => null);
+    return () => { live = false; };
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setGaps(new Map()); }, [version]);
   const loadMore = async () => {
     if (!rows?.length) return;
     const r = await loadActivity({ limit, loc: loc ?? null, kind, after: rows[rows.length - 1] });
@@ -164,7 +190,7 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
   const out: React.ReactNode[] = [];
   shown.forEach((r, i) => {
     if (i === 0 || shown[i - 1].d !== r.d) out.push(<div key={`d${r.d}`} className="day-head">{r.d === D.today ? 'Today' : dlabel(r.d)}</div>);
-    out.push(<RecordRow key={`${r.kind}${r.id}`} D={D} r={r} canVoid={canVoid} prev={trail.get(`${r.kind}${r.id}`)} />);
+    out.push(<RecordRow key={`${r.kind}${r.id}`} D={D} r={r} canVoid={canVoid} prev={trail.get(`${r.kind}${r.id}`)} gaps={gaps.get(`${r.kind}${r.id}`)} />);
   });
   return <div className="list">{out}
     {more && <button className="btn sm alt more-btn" style={{ marginTop: 10 }} onClick={loadMore}>Show older</button>}</div>;

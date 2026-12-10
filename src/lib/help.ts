@@ -135,6 +135,7 @@ export interface Faq { q: string; a: string }
 const COMMON: Faq[] = [
   { q: 'I forgot my password.', a: 'The owner and farm manager can use Forgot password on the sign-in screen. Everyone else: ask the owner or farm manager to reset it.' },
   { q: 'There is no connection.', a: 'Staff entries are kept on the phone and sent once the connection is back. The bar at the top shows how many wait. The owner and farm manager need a connection to save.' },
+  { q: 'A count shows Gaps.', a: 'Some days since the count before have no sales or egg collection entered. Tap the (i) to see which days. Enter them, or mark the day closed, and the next count can match.' },
   { q: 'I entered something wrong.', a: 'Records cannot be changed or deleted. Tell the farm manager the same day so it can be accounted for.' },
   { q: 'I want every question on one page.', a: 'Under My account, Forms, choose All on one page. One at a time switches it back.' },
   { q: 'A button I expect is missing.', a: 'Your role does not include it. Each person only sees what their job needs.' },

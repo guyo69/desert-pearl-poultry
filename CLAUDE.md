@@ -231,6 +231,14 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `App.check()` shares one sign-in check among screens that all got a signed-out answer at once.
 - "Figures slow to load" is not reported when the phone was put away during the download (`wasHiddenSince`), which caused the 40 to 128 s notes.
 
+## Count saved, and Gaps (10 Dec 2026, migration 36)
+- Research behind it: Nielsen Norman Group response-time limits (0.1 s, 1 s, 10 s), loader timing (show at once, hold about 250 ms so it does not flicker, then a tick held about 480 ms), toggletips (Inclusive Components, Carbon: tap to open, tap again, Esc or tap elsewhere to close; the note is read out). Direction chosen by the user: C (EasyScan: flag and keep moving) with B (Restaurant365: explained versus unexplained) inside the note.
+- Every save: the button turns into a spinner ("Saving"), then a tick that draws itself ("Saved", or a clock and "Saved on this phone"), then the sheet moves on. One-page forms end with a toast with a tick; stepped forms end on the saved page. `FormSpec.onSubmit` may return a `Done` ({ title, text, node }) for a saved page with more on it.
+- Counts (Close the day, Count cash, the daily stock sheet): staff see only "Count saved" (or "Cash count saved", "Day saved"). When the count is off, `SavedCountGaps` asks `rpc_count_gaps` for the latest count at the place and shows a "Gaps (i)" chip if days since the count before have no sales (or, at the farm, no egg collection). No difference figures for staff.
+- Activity log: a count or cash count that is off and has gaps shows "Should have X · Counted Y" and the Gaps chip; its note gives the difference ("Short 250 tr against the book"), the days and what is missing on each, and says it is not counted as a loss. A count that is off with no gaps still says Short or Over (the unexplained part).
+- `rpc_count_gaps(p_items)`: new SECURITY DEFINER function, `_require` all signed-in roles, field staff only their own place (like rpc_count_trail). Items by id, or `{k, loc}` for the latest count at a place. Window: the day after the count before at the same place up to the count's day, at most 31 days, not before `tracking_from`. Only 'eggs' (houses at the farm) and 'sales' (sales points) count as gaps. Tests: supabase/tests/26_count_gaps.sql.
+- Not changed: the server notification "Stock count variance at ..." still gives the raw figure.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

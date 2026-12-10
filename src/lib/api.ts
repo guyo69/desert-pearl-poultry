@@ -155,6 +155,12 @@ export const loadActivity = (p: { limit?: number; after?: ActivityRow | null; lo
 /** The day of every egg and cash count still standing (6 Dec 2026), for "Since the last count on ..." in the activity log. */
 export interface TrailRow { k: 'count' | 'cash'; id: number; loc: string; d: string; kind: string | null; at: string }
 export const loadCountTrail = (days = 120) => rpc<TrailRow[]>('rpc_count_trail', { p_days: days });
+/** Days since the count before, with no sales (or, at the farm, no egg collection) entered (10 Dec 2026). */
+export interface GapDay { day: string; label: string; missing: { name: string; what: ('eggs' | 'sales')[] }[] }
+export interface CountGaps { k: 'count' | 'cash'; id: number; loc: string; d: string; since: string | null; days: GapDay[] }
+/** By id (activity log) or the latest count at a place (just saved). */
+export const loadCountGaps = (items: ({ k: 'count' | 'cash'; id: number } | { k: 'count' | 'cash'; loc: string })[]) =>
+  items.length ? rpcPlain<CountGaps[]>('rpc_count_gaps', { p_items: items }) : Promise.resolve([] as CountGaps[]);
 
 export type AuthState = 'none' | 'expired' | 'inactive' | 'temp_expired' | 'set_password' | 'mfa_enroll' | 'mfa_verify' | 'ready';
 export interface AuthUser { id: string; username: string; display_name: string; role: string; location_id: string | null; mfa_enabled: boolean; mfa_required: boolean; temp_expires_at: string | null;
