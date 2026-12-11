@@ -83,8 +83,10 @@ export function Delta({ a, b, invert, pts }: { a: number; b: number; invert?: bo
 export function RangeSeg({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return <div className="seg" role="group" aria-label="Chart range">{[7, 14, 30].map((n) => <button key={n} aria-pressed={value === n} onClick={() => onChange(n)}>{n} days</button>)}</div>;
 }
+/** Choices in one row that scrolls sideways when they do not fit (11 Dec 2026); the chosen one scrolls into view. */
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return <div className="seg">{options.map(([k, l]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;
+  return <div className="seg" role="group">{options.map(([k, l]) => <button key={k} aria-pressed={value === k}
+    onClick={(e) => { onChange(k); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }}>{l}</button>)}</div>;
 }
 
 export function AlertList({ list, limit }: { list: Alert[]; limit?: number }) {

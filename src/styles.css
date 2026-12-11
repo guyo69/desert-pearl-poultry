@@ -1015,6 +1015,15 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .btn.quiet:hover,.lnk.quiet:hover,.li .act.quiet:hover{background:var(--tint)}
 
 /* ---------- shorter pages, one-row choices, money on one line (11 Dec 2026) ---------- */
+/* choices stay on one row and scroll sideways, as tab rows do in phone apps */
+.seg{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg::-webkit-scrollbar{display:none}
+.seg button{white-space:nowrap;flex:none}
+.card-h:has(.seg){flex-wrap:wrap;row-gap:10px}
+.card-h .seg{max-width:100%}
+/* a money figure never breaks across lines: it shrinks a little in a narrow card instead */
+.acc{container-type:inline-size}
+.acc .v{white-space:nowrap;font-size:clamp(16px,14.5cqi,22px)}
 /* the day's steps: what is done folds into one row */
 .steps-done{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;color:var(--muted);
   padding:10px 0 2px;cursor:pointer;text-align:left;font-size:14.5px;font-weight:600;border-top:1px solid var(--line);margin-top:2px}
@@ -1023,3 +1032,11 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .steps-done .sd-chev{width:16px;height:16px;margin-left:auto;transition:transform .2s var(--ease)}
 .steps-done[aria-expanded="true"] .sd-chev{transform:rotate(90deg)}
 .steps-folded{animation:noteIn .2s var(--ease) both}
+/* when more choices sit off to one side, that edge fades so the row reads as one that scrolls (no fade when all fit) */
+@property --seg-l{syntax:'<length>';inherits:false;initial-value:0px}
+@property --seg-r{syntax:'<length>';inherits:false;initial-value:0px}
+@supports (animation-timeline:scroll(x self)){
+  .seg{mask-image:linear-gradient(90deg,transparent,#000 var(--seg-l),#000 calc(100% - var(--seg-r)),transparent);
+    animation:segEdge linear both;animation-timeline:scroll(x self)}
+  @keyframes segEdge{0%{--seg-l:0px;--seg-r:32px}8%{--seg-l:32px}92%{--seg-r:32px}100%{--seg-l:32px;--seg-r:0px}}
+}
