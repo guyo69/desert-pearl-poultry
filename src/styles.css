@@ -1040,3 +1040,17 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     animation:segEdge linear both;animation-timeline:scroll(x self)}
   @keyframes segEdge{0%{--seg-l:0px;--seg-r:32px}8%{--seg-l:32px}92%{--seg-r:32px}100%{--seg-l:32px;--seg-r:0px}}
 }
+
+/* ---------- same as yesterday (11 Dec 2026) ---------- */
+/* one tap copies yesterday's figures into the boxes; the figures are on the button so nothing is filled unseen */
+.fill{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;font:inherit;cursor:pointer;color:var(--fg);
+  padding:12px 14px;border-radius:14px;background:var(--tint);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent);
+  transition:background .2s var(--ease),transform .15s var(--ease)}
+.fill:hover{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.fill:active{transform:scale(.985)}
+.fill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fill>svg{width:20px;height:20px;flex:none;color:var(--accent)}
+.fill span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fill b{font-size:15px;font-weight:600;color:var(--accent)}
+.fill small{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.fill.on{background:var(--surface)}

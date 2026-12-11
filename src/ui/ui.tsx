@@ -15,6 +15,9 @@ export type Field =
   /** Fields shown only while show(values) is true (e.g. "new item" details). */
   | { type: 'group'; show: (v: V) => boolean; fields: Field[] }
   | { type: 'note'; text: ReactNode }
+  /** "Same as yesterday" (11 Dec 2026): one tap copies figures that repeat day to day into the boxes,
+   *  which stay editable. Hidden when there is nothing to copy. Never used on counts, which stay blind. */
+  | { type: 'fill'; fill: (v: V) => { label: string; detail: string; values: V } | null }
   /** Several questions that belong on one page when the form goes step by step, under a heading;
    *  `live` shows the form's running total there, `quick` its quick-fill buttons. */
   | { type: 'step'; title: string; fields: Field[]; live?: boolean; quick?: boolean; /** show the title on a one-page form too */ head?: boolean };
@@ -116,12 +119,16 @@ function EggsInput({ f, v, set, big }: { f: Extract<Field, { type: 'eggs' }>; v:
 /** Counts get − and + buttons in step-by-step forms; money, weights and readings do not. */
 const COUNTED = new Set(['pc', 'bags', 'birds', 'hens', 'trays', 'pieces', 'doses', 'items']);
 
-function FieldView({ f, v, set, big }: { f: Field; v: V; set: (p: V) => void; big?: boolean }) {
+function FieldView({ f, v, set, big, jump }: { f: Field; v: V; set: (p: V) => void; big?: boolean; /** step by step: after a fill, go to the check page */ jump?: () => void }) {
   switch (f.type) {
     case 'group': return f.show(v) ? <>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</> : null;
     case 'step': return <>{big ? <h3 className="step-q">{f.title}</h3> : f.head ? <h4 className="fld-h">{f.title}</h4> : null}{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</>;
     case 'pair': return <div className={big ? 'pair-big' : 'pair'}>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</div>;
     case 'note': return <div className="calc">{f.text}</div>;
+    case 'fill': { const x = f.fill(v); if (!x) return null;
+      const same = Object.entries(x.values).every(([k, val]) => String(v[k]) === String(val));
+      return <button type="button" className={`fill${same ? ' on' : ''}`} aria-pressed={same} onClick={() => { set(x.values); jump?.(); }}>
+        <Icon name={same ? 'check' : 'copy'} /><span><b>{same ? 'Filled from yesterday' : x.label}</b><small>{x.detail}</small></span></button>; }
     case 'eggs': return <EggsInput f={f} v={v} set={set} big={big} />;
     case 'num': return big && f.suffix && COUNTED.has(f.suffix) ? (
       <div className="fld"><span>{f.label}</span>
@@ -155,7 +162,7 @@ export function pagesOf(fields: Field[], v: V): Page[] {
   const out: Page[] = []; let lead: Field[] = [];
   const walk = (fs: Field[]) => { for (const f of fs) {
     if (f.type === 'group') { if (f.show(v)) walk(f.fields); }
-    else if (f.type === 'note') lead.push(f);
+    else if (f.type === 'note' || f.type === 'fill') lead.push(f);
     else { out.push({ key: fieldKey(f), fields: [...lead, f], ...(f.type === 'step' ? { live: f.live, quick: f.quick } : {}) }); lead = []; }
   } };
   walk(fields);
@@ -172,7 +179,7 @@ function answers(fs: Field[], raw: V, v: V): { label: string; text: string; key:
     const k = key ?? fieldKey(f);
     if (f.type === 'group') { if (f.show(v)) walk(f.fields); continue; }
     if (f.type === 'pair' || f.type === 'step') { walk(f.fields, k); continue; }
-    if (f.type === 'note') continue;
+    if (f.type === 'note' || f.type === 'fill') continue;
     const r = raw[f.id];
     if (r === '' || r == null) continue;
     let text = String(r);
@@ -266,7 +273,7 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
                 {pages[at].live && spec.calc && <div className="calc">{spec.calc(v)}</div>}
                 {pages[at].quick && spec.buttons && <div className="row-btns">{spec.buttons(v, set)}</div>}
                 {f.fields.map((x, j) => <FieldView key={j} f={x} v={raw} set={set} big />)}</Fragment>
-              : <FieldView key={i} f={f} v={raw} set={set} big />)}</div>
+              : <FieldView key={i} f={f} v={raw} set={set} big jump={() => setCur(last)} />)}</div>
           : <div className="step-page" key="check">
               <dl className="answers">{answers(spec.fields, raw, v).map((a) => <button type="button" key={a.label + a.key} onClick={() => setCur(Math.max(0, pages.findIndex((p) => p.key === a.key)))}>
                 <dt>{a.label}</dt><dd>{a.text}</dd><Icon name="back" /></button>)}</dl>

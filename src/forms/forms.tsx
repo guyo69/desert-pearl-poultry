@@ -3,7 +3,7 @@
 import { ink } from '../ui/widgets';
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
+import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import { useUI, type Done, type Field, type FormSpec, type V } from '../ui/ui';
 import { Icon } from '../ui/icons';
@@ -33,6 +33,17 @@ async function farmOn(D: Dashboard, v: V, kind: 'feed_use' | 'water' | 'deaths' 
   return `Saved for ${dlabel(day)}.`;
 }
 const onDay = (D: Dashboard, v: V) => (dayOf(D, v) === D.today ? '' : ` for ${dlabel(dayOf(D, v))}`);
+/** "Same as yesterday" (11 Dec 2026), for figures that repeat day to day (feed eaten, water drunk), never counts.
+ *  `rows` gives each house's figure the day before and whether the day being entered already has one;
+ *  only houses with nothing yet for the day are filled, so nothing is entered twice. */
+function sameAsYesterday(rows: { id: string; name: string; before: number; has: boolean; key: string; show: string }[], extra: V = {}) {
+  const todo = rows.filter((r) => r.before > 0 && !r.has);
+  if (!todo.length) return null;
+  const values: V = { ...extra };
+  for (const r of todo) values[r.key] = String(r.before);
+  return { label: 'Same as yesterday', detail: todo.map((r) => `${r.name} ${r.show}`).join(' · '), values };
+}
+const kgShow = (kg: number) => `${Math.round(kg * 10) / 10} kg`;
 /** Egg inputs by grade, keyed `${p}n`, `${p}b`, `${p}j`, `${p}c` (+ `${p}dmg`). */
 function gradeFields(p: string, o: { def?: Partial<Q>; dmg?: string; only?: Item[]; hint?: Partial<Record<Item, string>> } = {}): Field[] {
   const want = (i: Item) => !o.only || o.only.includes(i);
@@ -82,7 +93,12 @@ export const collectForm = (D: Dashboard): FormSpec => ({
  */
 export function houseDayForm(D: Dashboard, day?: string): FormSpec {
   const s = D.settings;
-  const fields: Field[] = [...dateFields(D, 'For a missed day, choose the date. Hens and age are worked out for that day.', day)];
+  const fields: Field[] = [...dateFields(D, 'For a missed day, choose the date. Hens and age are worked out for that day.', day),
+    // water drunk is the one figure on the sheet that repeats day to day; eggs and deaths are always counted
+    { type: 'fill', fill: (v) => { const d = dayOf(D, v), y = addDays(d, -1);
+      const x = sameAsYesterday(D.houses.map((h) => { const l = waterOn(D, [y], h.id);
+        return { id: h.id, name: h.name, before: l, has: waterOn(D, [d], h.id) > 0, key: `${h.id}_water`, show: `${n0(l)} L` }; }));
+      return x && { ...x, label: 'Water: same as yesterday' }; } }];
   for (const h of D.houses) fields.push(
     { type: 'note', text: <div className="dest"><b>{h.name}</b></div> },
     ...gradeFields(`${h.id}_`, { dmg: 'Damaged / broken' }),
@@ -185,6 +201,12 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
     intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Record the litres each house drank (meter difference, or litres put in the drinkers). Enter once a day, or after each refill.</p>,
     fields: [
       { type: 'select', id: 'house', label: 'House', options: houseOpts(D) },
+      { type: 'fill', fill: (v) => {
+        const h = D.houses.find((x) => x.id === v.house), day = dayOf(D, v);
+        if (!h) return null;
+        const l = waterOn(D, [addDays(day, -1)], h.id);
+        return sameAsYesterday([{ id: h.id, name: h.name, before: l, has: waterOn(D, [day], h.id) > 0, key: 'l', show: `${n0(l)} L` }]);
+      } },
       { type: 'num', id: 'l', label: 'Litres', suffix: 'L' },
       ...farmDateFields(D),
     ],
@@ -217,6 +239,15 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
     title: 'Feed eaten',
     intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>What the birds in each house ate today. Leave a house empty if you record it later.</p>,
     fields: [
+      { type: 'fill', fill: (v) => {
+        const day = dayOf(D, v), y = addDays(day, -1);
+        const before = houses.map((h) => ({ h, kg: feedHouse(D, y, h.id).eaten, has: feedHouse(D, day, h.id).eaten > 0 }));
+        // in bags when every figure is a whole or half bag, otherwise in kilograms
+        const bags = before.every((x) => !x.kg || Number.isInteger((x.kg / kgBag) * 2));
+        return sameAsYesterday(before.map((x) => ({ id: x.h.id, name: x.h.name, has: x.has,
+          before: bags ? x.kg / kgBag : x.kg, key: `${bags ? 'b' : 'k'}_${x.h.id}`,
+          show: bags ? `${x.kg / kgBag} ${x.kg / kgBag === 1 ? 'bag' : 'bags'}` : kgShow(x.kg) })), { unit: bags ? 'bags' : 'kg' });
+      } },
       { type: 'select', id: 'unit', label: 'Count it in', options: [['bags', `Bags (${kgBag} kg)`], ['kg', 'Kilograms']] },
       { type: 'group', show: (v) => v.unit !== 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `b_${h.id}`, label: h.name, suffix: 'bags', step: 0.5 })) },
       { type: 'group', show: (v) => v.unit === 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `k_${h.id}`, label: h.name, suffix: 'kg' })) },
