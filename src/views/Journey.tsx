@@ -38,12 +38,33 @@ function Steps({ D, title, steps, aside }: { D: Dashboard; title: string; steps:
   const left = steps.filter((s) => !s.done && !s.optional).length;
   const next = steps.find((s) => !s.done && !s.optional);
   return <><NextUp next={next} left={left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
-    <ol className="steps">{steps.map((s, i) => <li key={i} className={`${s.done ? 'done' : ''}${s === next ? ' next' : ''}`}>
-      <span className="tick" aria-hidden>{s.done ? <Icon name="check" /> : i + 1}</span>
-      <div className="mid"><b>{s.label}{s.optional && !s.done ? <em> · if any</em> : null}</b><small>{s.detail}</small></div>
-      {s.go && <button className={`btn sm${s === next ? '' : ' alt'}`} onClick={s.go} data-tip={`step:${s.label}`}>{s.act ?? (s.done ? 'Add more' : 'Start')}</button>}
-    </li>)}</ol>
+    <StepList steps={steps} next={next} />
   </Card></>;
+}
+
+/**
+ * The day's steps (11 Dec 2026): what is left stays in view in its usual order; steps already done fold
+ * into one "Done" row at the bottom that opens on a tap (as checklists such as Google Tasks do), so the
+ * card stays short as the day goes on.
+ */
+function StepList({ steps, next }: { steps: Step[]; next?: Step }) {
+  const [open, setOpen] = useState(false);
+  const row = (s: Step, i: number) => <li key={i} className={`${s.done ? 'done' : ''}${s === next ? ' next' : ''}`}>
+    <span className="tick" aria-hidden>{s.done ? <Icon name="check" /> : i + 1}</span>
+    <div className="mid"><b>{s.label}{s.optional && !s.done ? <em> · if any</em> : null}</b><small>{s.detail}</small></div>
+    {s.go && <button className={`btn sm${s === next ? '' : ' alt'}`} onClick={s.go} data-tip={`step:${s.label}`}>{s.act ?? (s.done ? 'Add more' : 'Start')}</button>}
+  </li>;
+  const done = steps.map((s, i) => [s, i] as const).filter(([s]) => s.done);
+  // with two or fewer done, folding saves little: show the list as it is
+  if (done.length < 3) return <ol className="steps">{steps.map(row)}</ol>;
+  return <>
+    <ol className="steps">{steps.map((s, i) => s.done ? null : row(s, i))}</ol>
+    <button type="button" className="steps-done" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <span className="tick" aria-hidden><Icon name="check" /></span>
+      <span>Done today ({done.length})</span>
+      <Icon name="chev" className="sd-chev" /></button>
+    {open && <ol className="steps steps-folded">{done.map(([s, i]) => row(s, i))}</ol>}
+  </>;
 }
 
 const has = (D: Dashboard, loc: string, day: string, kind: string) => D.stock_daily.some((r) => r.location_id === loc && r.d === day && r.kind === kind);

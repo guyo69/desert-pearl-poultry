@@ -152,7 +152,7 @@ function Thresholds({ D }: ViewProps) {
 export function Activity({ D, version }: ViewProps) {
   const [loc, setLoc] = useState<string>('all');
   return <Card title="Activity log" aside={<Seg value={loc} options={[['all', 'All'], ...D.locations.map((l): [string, string] => [l.id, l.short])]} onChange={setLoc} />}>
-    <RecordList D={D} version={version} loc={loc === 'all' ? null : loc} canVoid={false} limit={40} />
+    <RecordList D={D} version={version} loc={loc === 'all' ? null : loc} canVoid={false} limit={25} />
     <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Every record as it was entered, newest day first. Nothing here is changed or deleted.</p></Card>;
 }
 

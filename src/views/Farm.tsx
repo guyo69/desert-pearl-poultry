@@ -58,7 +58,7 @@ export function ClerkHome({ D, version, go }: ViewProps) {
         <div className="kpi"><div className="lbl">Cracked</div><div className="val">{eggs(farm.c)}</div></div>
       </div></Card>
     <Card title="Recent records" aside={<button className="lnk" onClick={() => go('records')}>All records</button>}>
-      <RecordList D={D} version={version} loc="FARM" canVoid={false} limit={8} /></Card>
+      <RecordList D={D} version={version} loc="FARM" canVoid={false} limit={5} older={false} /></Card>
   </>;
 }
 
@@ -190,7 +190,7 @@ export function Records({ D, version }: ViewProps) {
   const [k, setK] = useState('all');
   return <Card title="Farm records" aside={<Seg value={k} options={REC_KINDS} onChange={setK} />}>
     <RecordList D={D} version={version} loc={k === 'all' || k === 'xfer' ? 'FARM' : null} kinds={k === 'all' ? ['collect', 'feed', 'water', 'meter', 'med', 'cmed', 'confirm', 'mort', 'xfer'] : REC_ALSO[k] ?? [k]}
-      canVoid={false} limit={k === 'all' ? 60 : 30} /></Card>;
+      canVoid={false} limit={k === 'all' ? 30 : 25} /></Card>;
 }
 
 export function MedicineStore({ D, mgmt }: { D: ViewProps['D']; mgmt: boolean }) {

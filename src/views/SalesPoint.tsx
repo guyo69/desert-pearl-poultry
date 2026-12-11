@@ -146,7 +146,7 @@ export function PosSales(p: ViewProps) {
   return <>
     <Card title="Sales by payment method"><PayChart D={D} loc={loc} /></Card>
     <Card title="Recent sales" aside={<button className="lnk" onClick={() => ui.openForm(saleForm(D, loc))}>New sale</button>}>
-      <RecordList D={D} version={version} loc={loc} kinds={['sale']} canVoid={false} limit={25} /></Card>
+      <RecordList D={D} version={version} loc={loc} kinds={['sale']} canVoid={false} limit={15} /></Card>
   </>;
 }
 
@@ -179,7 +179,7 @@ export function PosMoney(p: ViewProps) {
         <div className="tot"><span>Total received and on credit</span><span>{kes(s.cash + s.till + s.paybill + s.credit)}</span></div></div>
       <div className={`ok-line ${match ? 'sev-ok' : 'sev-red'}`}><Icon name={match ? 'check' : 'alert'} />{match ? 'Every sale is paid or on credit to a named customer.' : 'Payments do not match sales.'}</div></Card>
     <OutstandingCredits D={D} loc={loc} />
-    <Card title="Money records"><RecordList D={D} version={version} loc={loc} kinds={['money', 'cash', 'credit']} canVoid={false} limit={25} /></Card>
+    <Card title="Money records"><RecordList D={D} version={version} loc={loc} kinds={['money', 'cash', 'credit']} canVoid={false} limit={15} /></Card>
     {s.cnt === 0 && c.moveIn === 0 && c.moveOut === 0 && <Empty icon="cash">No money recorded yet today. Sales, banking and expenses show here as they are saved.</Empty>}
   </>;
 }

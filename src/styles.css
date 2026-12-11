@@ -1013,3 +1013,13 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card-h .lnk,.lnk,.li .act{background:var(--tint);color:var(--accent);font-weight:600}
 .btn.quiet,.lnk.quiet,.li .act.quiet{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
 .btn.quiet:hover,.lnk.quiet:hover,.li .act.quiet:hover{background:var(--tint)}
+
+/* ---------- shorter pages, one-row choices, money on one line (11 Dec 2026) ---------- */
+/* the day's steps: what is done folds into one row */
+.steps-done{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;color:var(--muted);
+  padding:10px 0 2px;cursor:pointer;text-align:left;font-size:14.5px;font-weight:600;border-top:1px solid var(--line);margin-top:2px}
+.steps-done .tick{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--tint);color:var(--accent);flex:none}
+.steps-done .tick svg{width:14px;height:14px}
+.steps-done .sd-chev{width:16px;height:16px;margin-left:auto;transition:transform .2s var(--ease)}
+.steps-done[aria-expanded="true"] .sd-chev{transform:rotate(90deg)}
+.steps-folded{animation:noteIn .2s var(--ease) both}

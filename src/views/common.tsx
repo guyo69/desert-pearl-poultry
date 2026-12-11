@@ -177,7 +177,8 @@ function RecordDetail({ D, r, t }: { D: Dashboard; r: ActivityRow; t: ReturnType
 }
 
 /** Paged list of records, newest day first (the day a record is for, not when it was entered). Reloads when `version` changes. */
-export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D: Dashboard; version: number; loc?: string | null; kinds?: string[]; canVoid: boolean; limit?: number }) {
+export function RecordList({ D, version, loc, kinds, canVoid, limit = 30, older = true }: { D: Dashboard; version: number; loc?: string | null; kinds?: string[]; canVoid: boolean; limit?: number;
+  /** false: no Show older button (a short list with its own All records link) */ older?: boolean }) {
   const [rows, setRows] = useState<ActivityRow[] | null>(null);
   const [err, setErr] = useState('');
   const [more, setMore] = useState(true);
@@ -231,7 +232,7 @@ export function RecordList({ D, version, loc, kinds, canVoid, limit = 30 }: { D:
     out.push(<RecordRow key={`${r.kind}${r.id}`} D={D} r={r} canVoid={canVoid} prev={trail.get(`${r.kind}${r.id}`)} gaps={gaps.get(`${r.kind}${r.id}`)} />);
   });
   return <div className="list">{out}
-    {more && <button className="btn sm alt more-btn" style={{ marginTop: 10 }} onClick={loadMore}>Show older</button>}</div>;
+    {more && older && <button className="btn sm alt more-btn" style={{ marginTop: 10 }} onClick={loadMore}>Show older</button>}</div>;
 }
 
 /** Who still owes money for eggs bought on credit, with a button to record a payment. */
