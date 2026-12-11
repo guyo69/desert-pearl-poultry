@@ -261,6 +261,13 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - Icons: list icons (`.li .av`) and action tiles (`.tile .ic`) all use the app green on a soft green square. Colour only with meaning, via `av(...)` in widgets.tsx: good (on, done), warn (needs a look), bad (failed, removed), off (inactive). Records in the activity log are all the calm style. The "Do this next" card is always green (no more blue or purple by kind of work). Place and house colours remain in charts and location dots only. WORK_COLOR is no longer used on screens.
 - Buttons: 1. filled `.btn` for the one main action of a card or screen; 2. soft green for every other action (`.btn.alt`, `.lnk`, `.li .act`, all alike); 3. `quiet` (outline) for rarely used or undoing actions (Empty and Rename on houses, Turn off two-step sign-in, No change). The orange `yolk` button is gone (Opening balances is a normal main action).
 
+## Shorter pages, one-row choices, money on one line (11 Dec 2026)
+- Today's steps (Journey StepList): once 3 or more are done, the done ones fold into one "Done today (n)" row (aria-expanded); pending steps keep their numbers.
+- RecordList takes `older` (default true). Home "Recent records" shows 5 with no Show older button (it has its own All records link). First page sizes: Records 30 all / 25 one kind, sale and money records 15, Activity log 25. Show older loads the rest.
+- Seg choices stay in one row that scrolls sideways; the tapped choice scrolls into view; the edge with hidden choices fades (scroll-driven mask, none when all fit).
+- Money figures in `.acc` cards never wrap: `white-space:nowrap` and a container-query font size that shrinks in a narrow card.
+- Measured with a mock that respects p_limit (phone screens tall, before to after): clerk Home 4.5 to 3.7, manager Production clerk 3.5 to 3.1, Activity log 4.1 to 2.7, clerk Records 5.1 to 2.9. The earlier audit's "17 to 21 screens" came from a test mock that ignored p_limit; the live app was never that long.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
