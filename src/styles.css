@@ -1054,3 +1054,21 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .fill b{font-size:15px;font-weight:600;color:var(--accent)}
 .fill small{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .fill.on{background:var(--surface)}
+
+/* ---------- fingerprint or face sign-in (11 Dec 2026) ---------- */
+.pk-btn svg{width:20px;height:20px}
+.or-line{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:2px 0}
+.or-line::before,.or-line::after{content:"";flex:1;height:1px;background:var(--line)}
+.pk-offer{display:flex;flex-direction:column;align-items:stretch;gap:12px;text-align:center}
+.pk-offer h3{margin:4px 0 0;font-size:20px;letter-spacing:-.01em}
+.pk-offer>p{margin:0;font-size:15px;line-height:1.5}
+.pk-mark{align-self:center;width:72px;height:72px;border-radius:22px;display:grid;place-items:center;background:var(--tint);color:var(--accent)}
+.pk-mark svg{width:38px;height:38px;stroke-width:1.7}
+.pk-mark.ok{background:var(--accent);color:var(--on-accent)}
+.pk-points{list-style:none;margin:2px 0;padding:12px 14px;display:flex;flex-direction:column;gap:10px;text-align:left;background:var(--inset);border-radius:14px}
+.pk-points li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4}
+.pk-points svg{width:18px;height:18px;flex:none;color:var(--accent);margin-top:1px}
+.pk-offer .btn svg{width:20px;height:20px}
+.pk-list{display:flex;flex-direction:column;gap:12px}
+.pk-list .li .av{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--tint);color:var(--accent);flex:none}
+.pk-list .li .av svg{width:20px;height:20px}

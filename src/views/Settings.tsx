@@ -11,6 +11,8 @@ import { HousesFlocks } from './Flocks';
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, Seg, SkelList, av } from '../ui/widgets';
+import { PasskeyList } from './Passkeys';
+import { deviceCanUnlock, onThisDevice, passkeysWork } from '../lib/passkey';
 import { BackupCodes, MfaEnroll, NewPassword, RecoveryEmail } from './Auth';
 import { MistakeReports, RecordList } from './common';
 import { MonthBooks } from './MonthBooks';
@@ -45,7 +47,17 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
     catch (e) { ui.toast((e as Error).message); }
   };
   const [rec, setRec] = useState<AuthUser['recovery']>(undefined);
-  useEffect(() => { if (me.role === 'owner' || me.role === 'manager') authStatus().then((s) => setRec(s.user?.recovery ?? null)).catch(() => setRec(null)); }, [me.role]);
+  // fingerprint or face sign-in (11 Dec 2026): shown when the server offers it and this browser can do it
+  const [pk, setPk] = useState<{ n: number; device: boolean } | null>(null);
+  useEffect(() => {
+    authStatus().then(async (s) => {
+      if (me.role === 'owner' || me.role === 'manager') setRec(s.user?.recovery ?? null);
+      if (s.passkeys && s.user?.passkeys !== undefined && passkeysWork()) setPk({ n: s.user.passkeys, device: await deviceCanUnlock() });
+    }).catch(() => setRec(null));
+  }, [me.role]);
+  const pkCount = useCallback((n: number) => setPk((x) => (x ? { ...x, n } : x)), []);
+  const passkeysPanel = () => ui.openPanel('Fingerprint or face sign-in', <PasskeyList staffId={me.id} canAdd={!!pk?.device} onChange={pkCount} />);
+  const pkHere = onThisDevice(me.id);
   const recovery = () => ui.openPanel('Recovery email', <RecoveryEmail onDone={(m) => { ui.close(); setRec({ email: m, mail_ready: true }); ui.toast(`Recovery email confirmed: ${m}.`); }} />);
   const user = { username: me.username, display_name: me.display_name, mfa_required: me.mfa_required };
   const changePassword = () => ui.openPanel('Change password',
@@ -69,6 +81,9 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
       {rec !== undefined && rec !== null && <div className="li"><span className={av(rec.email ? '--f-full' : '--f-low')}><Icon name="inbox" /></span><div className="mid"><b>Recovery email</b>
         <small>{rec.email ? `${rec.email} · a reset code goes here if you forget your password` : rec.mail_ready ? 'Not set. Add one so you can reset a forgotten password.' : 'Email is not switched on yet. Sage Design Lab can issue a recovery code meanwhile.'}</small></div>
         {rec.mail_ready && <button className="btn sm alt" onClick={recovery}>{rec.email ? 'Change' : 'Add'}</button>}</div>}
+      {pk && <div className="li"><span className={av(pk.n ? '--f-full' : 'var(--surface-2)')}><Icon name="finger" /></span><div className="mid"><b>Fingerprint or face</b>
+        <small>{pkHere ? `On for this ${pk.n > 1 ? `device and ${pk.n - 1} other${pk.n === 2 ? '' : 's'}` : 'device'}.` : pk.n ? `On for ${pk.n} other device${pk.n === 1 ? '' : 's'}.${pk.device ? ' Not this one yet.' : ''}` : pk.device ? 'Off. Sign in with the fingerprint, face or screen lock already on this phone.' : 'This device has no fingerprint, face or screen lock the app can use.'}</small></div>
+        {(pk.n > 0 || pk.device) && <button className={`btn sm${!pkHere && pk.device ? '' : ' alt'}`} onClick={passkeysPanel}>{!pkHere && pk.device ? 'Turn on' : 'Manage'}</button>}</div>}
       <div className="li"><span className={av(me.mfa_enabled ? '--f-full' : '--f-low')}><Icon name="shield" /></span><div className="mid"><b>Two-step sign-in</b>
         <small>{me.mfa_enabled ? `On · ${me.backup_codes_left} backup code${me.backup_codes_left === 1 ? '' : 's'} left` : 'Off. Adds a code from your phone to every sign-in.'}{me.mfa_required ? ' · required for your role' : ''}</small></div>
         {me.mfa_enabled ? <div className="end"><button className="act" onClick={newCodes}>New codes</button>{!me.mfa_required && <button className="act quiet" onClick={turnOff}>Turn off</button>}</div>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { AppError, auth, type AuthUser } from '../lib/api';
 import { getChallenge, loadTurnstile, solvePuzzle, type Solution } from '../lib/challenge';
 import { loadMeter, rules, type Strength } from '../lib/strength';
+import { anyOnThisDevice, markPasswordSignIn, passkeysWork, signInWithPasskey } from '../lib/passkey';
 import { Icon } from '../ui/icons';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
@@ -40,14 +41,14 @@ function Countdown({ until, onEnd }: { until: number; onEnd: () => void }) {
 }
 
 // ------------------------------------------------------------------------------------------ sign in
-export function Login({ setupNeeded, notice, onDone }: { setupNeeded?: boolean; notice?: string; onDone: () => void }) {
+export function Login({ setupNeeded, notice, onDone, passkeys }: { setupNeeded?: boolean; notice?: string; onDone: () => void; passkeys?: boolean }) {
   const [forgot, setForgot] = useState<string | null>(null);
   const [done, setDone] = useState('');
   if (forgot !== null) return <ResetPassword username={forgot} onBack={(m) => { setForgot(null); setDone(m ?? ''); }} />;
-  return <SignIn setupNeeded={setupNeeded} notice={done || notice} onDone={onDone} onForgot={setForgot} />;
+  return <SignIn setupNeeded={setupNeeded} notice={done || notice} onDone={onDone} onForgot={setForgot} passkeys={!!passkeys && passkeysWork()} />;
 }
 
-function SignIn({ setupNeeded, notice, onDone, onForgot }: { setupNeeded?: boolean; notice?: string; onDone: () => void; onForgot: (username: string) => void }) {
+function SignIn({ setupNeeded, notice, onDone, onForgot, passkeys }: { setupNeeded?: boolean; notice?: string; onDone: () => void; onForgot: (username: string) => void; passkeys: boolean }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -91,6 +92,7 @@ function SignIn({ setupNeeded, notice, onDone, onForgot }: { setupNeeded?: boole
       const captcha = needCheck || forceCheck ? await solveCheck() : undefined;
       await auth('login', { username: username.trim(), password, captcha });
       setPassword('');
+      markPasswordSignIn();
       onDone();
     } catch (x) {
       const ex = x as AppError;
@@ -109,6 +111,20 @@ function SignIn({ setupNeeded, notice, onDone, onForgot }: { setupNeeded?: boole
     catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
 
+  // fingerprint or face sign-in (11 Dec 2026): the phone's own dialog does the check
+  const [pkBusy, setPkBusy] = useState(false);
+  const usePasskey = async () => {
+    if (pkBusy || busy) return;
+    setPkBusy(true); setErr('');
+    try { await signInWithPasskey(); onDone(); }
+    catch (x) { const ex = x as AppError; if (ex.status === 429 && ex.data?.retry_after) setWaitUntil(Date.now() + Number(ex.data.retry_after) * 1000); setErr(msg(x)); }
+    finally { setPkBusy(false); }
+  };
+  // a phone where someone turned it on leads with it; elsewhere it sits under the password
+  const lead = passkeys && anyOnThisDevice();
+  const pkButton = passkeys && <button type="button" className={`btn wide${lead ? '' : ' alt'} pk-btn`} disabled={pkBusy || busy || waitUntil > Date.now()} onClick={usePasskey}>
+    <Icon name="finger" />{pkBusy ? 'Waiting for your phone…' : 'Sign in with fingerprint or face'}</button>;
+
   const waiting = waitUntil > Date.now();
   return <AuthPage title="Desert Pearl" sub="Tuala Farm Fresh Eggs">
     {notice && <div className="banner info"><div><b>{notice}</b></div></div>}
@@ -116,15 +132,17 @@ function SignIn({ setupNeeded, notice, onDone, onForgot }: { setupNeeded?: boole
       <p className="muted small">Everyone signs in with their username and the temporary password <b>0000</b>, which works once, for 72 hours, and must be replaced straight away. The owner and farm manager also set up two-step sign-in.</p>
       <ul className="userlist">{created.map((c) => <li key={c.username}><code>{c.username}</code> {c.display_name}</li>)}</ul></div>}
     <form className="card authform" onSubmit={submit} noValidate>
+      {lead && <>{pkButton}<div className="or-line"><span>or use your password</span></div></>}
       <label className="fld" htmlFor="username"><span>Username</span>
         <div className="inp"><input id="username" name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username"
-          autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={64} autoFocus /></div></label>
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={64} autoFocus={!lead} /></div></label>
       <PasswordField id="password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
       {turnstile && <div ref={tsBox} className="turnstile" />}
       {needCheck && !turnstile && <p className="muted small"><Icon name="lock" /> After several failed attempts this device does a short security check when you sign in.</p>}
       <div className="form-err" role="alert" aria-live="polite">{err}{waiting && <> Try again in <Countdown until={waitUntil} onEnd={() => setWaitUntil(0)} />.</>}</div>
       <button className="btn wide" disabled={busy || waiting}>
         {progress !== null ? `Checking this device… ${Math.round(progress * 100)}%` : busy ? 'Signing in…' : 'Sign in'}</button>
+      {passkeys && !lead && <><div className="or-line"><span>or</span></div>{pkButton}</>}
       <button type="button" className="lnk center-t blockc" onClick={() => onForgot(username.trim())}>Forgot password?</button>
     </form>
     {setupNeeded && !created && <div className="card"><h3>First-time setup</h3>

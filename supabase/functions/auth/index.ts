@@ -19,6 +19,12 @@
 //                                     (issue_recovery_code), sets a new password and ends every session
 //   recovery_start { email }          owner and farm manager: send a code to confirm a recovery email
 //   recovery_confirm { code }
+//   passkey_options                   -> { options, token }   fingerprint or face sign-in: a challenge for the phone
+//   passkey_login { token, response } -> { session, state }   (counts as both steps of two-step sign-in)
+//   passkey_add_options               -> { options, token }   (fully signed in) add a passkey on this phone
+//   passkey_add { token, response, auto? } -> { id, device }   auto: made silently by the password manager after a password sign-in
+//   passkey_list                      -> { passkeys: [{ id, device, created_at, last_used_at }] }
+//   passkey_remove { id }
 //
 // Every attempt is logged in auth_events. Limits (database: auth_check / auth_record):
 // per IP and action 5 failures per 15 minutes; per account exponential backoff,
@@ -34,6 +40,7 @@ import { b32encode, newBackupCodes, newSecret, normaliseBackupCode, otpauthUri, 
 import { DEFAULT_TEAM, createStaff } from '../_shared/staff.ts';
 import { checkPuzzle, checkTurnstile, difficulty, makePuzzle, turnstileKeys, type Solution } from '../_shared/challenge.ts';
 import { MailNotConfigured, looksLikeEmail, mailReady, maskEmail, sendAccountMail } from '../_shared/mail.ts';
+import { MAX_PASSKEYS, checkLogin, checkRegistration, deviceName, loginOptions, registerOptions, relyingParty, sealChallenge, openChallenge, type Stored } from '../_shared/passkey.ts';
 
 type Gate = { allowed: boolean; reason: string | null; retry_after: number; captcha: boolean };
 
@@ -165,6 +172,28 @@ async function recentCodes(db: SupabaseClient, staffId: string, purpose: string)
   const { count } = await db.from('account_codes').select('id', { count: 'exact', head: true }).eq('staff_id', staffId).eq('purpose', purpose)
     .eq('channel', 'email').gt('created_at', new Date(Date.now() - 3600_000).toISOString());
   return count ?? 0;
+}
+
+// ------------------------------------------------------------------------------ passkeys
+const passkeyKey = (db: SupabaseClient) => secret(db, 'passkey_key', () => randomHex(32));
+/** The app's web address, as the gateway saw it; passkeys only work from the app's own address. */
+const rpOf = (req: Request) => relyingParty(req.headers.get('x-dpv-origin'),
+  (Deno.env.get('DPV_ORIGINS') ?? '').split(',').map((x) => x.trim()).filter(Boolean));
+/** Each challenge works once. */
+const redeem = async (db: SupabaseClient, challenge: string, until: number) =>
+  (await db.rpc('auth_redeem_challenge', { p_id: `pk:${challenge}`, p_expires: new Date(until).toISOString() })).data === true;
+
+/**
+ * A session for someone who has just proved who they are with a passkey. Supabase only hands out
+ * sessions for a sign-in it ran itself, so the server makes a one-time sign-in link for the account
+ * and redeems it straight away; the link never leaves this function and no email is sent.
+ */
+async function sessionFor(db: SupabaseClient, staffId: string) {
+  const { data, error } = await db.auth.admin.generateLink({ type: 'magiclink', email: staffEmail(staffId) });
+  if (error || !data?.properties?.hashed_token) throw error ?? new Error('no sign-in link');
+  const { data: s, error: e2 } = await anonClient().auth.verifyOtp({ token_hash: data.properties.hashed_token, type: 'magiclink' });
+  if (e2 || !s.session) throw e2 ?? new Error('no session');
+  return s.session;
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -322,20 +351,69 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // ---------------------------------------------------------------- fingerprint or face sign-in
+    if (action === 'passkey_options') {
+      const rp = rpOf(req);
+      if (!rp) return json({ error: 'Fingerprint sign-in works only in the app itself.' }, 400);
+      const g = await gate(db, 'passkey', ip, null);
+      if (!g.allowed) return refuse(g);
+      const options = await loginOptions(rp.rpID);
+      return json({ options, token: await sealChallenge(await passkeyKey(db), { c: options.challenge, p: 'login', u: null, r: rp.rpID }) });
+    }
+
+    if (action === 'passkey_login') {
+      const started = Date.now();
+      const rp = rpOf(req);
+      if (!rp) return json({ error: 'Fingerprint sign-in works only in the app itself.' }, 400);
+      const g = await gate(db, 'passkey', ip, null);
+      if (!g.allowed) { await settle(started); return refuse(g); }
+      const fail = async (reason: string, who?: { id: string; username: string }, text = 'That did not work. Sign in with your password.') => {
+        const r = await record(db, req, 'passkey', null, false, reason, who);
+        await settle(started);
+        return json({ error: r.locked_for > 0 ? `Too many attempts. Try again in ${mins(r.locked_for)}.` : text, code: 'PASSKEY_FAILED' }, r.locked_for > 0 ? 429 : 401);
+      };
+      const response = body.response as { id?: unknown } | undefined;
+      const sealed = await openChallenge(await passkeyKey(db), str(body.token, 1000), 'login', null, rp.rpID);
+      if (!sealed || !response || typeof response.id !== 'string' || response.id.length > 1400) return fail('passkey_bad_request');
+      if (!await redeem(db, sealed.c, sealed.e)) return fail('passkey_challenge_reused');
+      const { data: k } = await db.from('passkeys').select('id, staff_id, public_key, sign_count, transports').eq('id', response.id).maybeSingle();
+      if (!k) return fail('passkey_unknown', undefined, 'This phone\'s fingerprint sign-in was removed. Sign in with your password.');
+      const { data: s } = await db.from('staff').select('id, username, active, must_change_password, temp_expires_at').eq('id', k.staff_id).maybeSingle();
+      if (!s) return fail('passkey_unknown');
+      const who = { id: s.id, username: s.username };
+      let ok: Awaited<ReturnType<typeof checkLogin>> = null;
+      try { ok = await checkLogin(response as never, sealed.c, rp, k as Stored); } catch (e) { console.error('passkey check', String(e).slice(0, 200)); }
+      if (!ok || !ok.user_verified) return fail('passkey_bad_signature', who);
+      if (!s.active) return fail('inactive', who, 'This account is disabled. Ask the owner.');
+      if (s.must_change_password && s.temp_expires_at && new Date(s.temp_expires_at) < new Date()) return fail('temp_expired', who, 'Your temporary password has expired. Ask the owner to reset it.');
+      await db.from('passkeys').update({ sign_count: ok.sign_count, last_used_at: new Date().toISOString() }).eq('id', k.id);
+      const session = await sessionFor(db, s.id);
+      const sid = String(jwtPayload(session.access_token).session_id ?? '');
+      // the phone checked the fingerprint, face or screen lock and holds the key: both steps of two-step sign-in
+      const { error: e3 } = await db.from('mfa_sessions').upsert({ session_id: sid, staff_id: s.id });
+      if (e3) throw e3;
+      await record(db, req, 'login', null, true, 'ok_passkey', who, false);
+      const st = await stateOf(db, s.id, sid);
+      await settle(started);
+      return json({ state: st.state, credential: k.id,
+        session: { access_token: session.access_token, refresh_token: session.refresh_token, expires_in: session.expires_in } });
+    }
+
     // ---------------------------------------------------------------- everything below needs a session
     const me = await caller(db, req);
     if (action === 'status') {
       if (!me) {
         const { count } = await db.from('staff').select('id', { count: 'exact', head: true });
-        return json({ state: 'none', setup_needed: (count ?? 0) === 0 });
+        return json({ state: 'none', setup_needed: (count ?? 0) === 0, passkeys: !!rpOf(req) });
       }
-      if (['none', 'expired', 'inactive', 'temp_expired'].includes(me.state)) return json({ state: me.state, clear_session: true });
+      if (['none', 'expired', 'inactive', 'temp_expired'].includes(me.state)) return json({ state: me.state, clear_session: true, passkeys: !!rpOf(req) });
       let recovery = null;
       if (RECOVERY_ROLES.includes(me.staff.role)) {
         const { data: rr } = await db.from('staff').select('recovery_email, recovery_verified_at').eq('id', me.uid).maybeSingle();
         recovery = { email: rr?.recovery_verified_at ? maskEmail(rr.recovery_email) : null, mail_ready: mailReady() };
       }
-      return json({ state: me.state, user: { ...userOf(me), recovery } });
+      const { count: pk } = await db.from('passkeys').select('id', { count: 'exact', head: true }).eq('staff_id', me.uid);
+      return json({ state: me.state, passkeys: !!rpOf(req), user: { ...userOf(me), recovery, passkeys: pk ?? 0 } });
     }
     if (!me || ['none', 'expired', 'inactive'].includes(me.state)) return json({ error: 'Your session has ended. Sign in again.', code: 'SIGNED_OUT', clear_session: true }, 401);
     const who = { id: me.uid, username: me.staff.username };
@@ -494,6 +572,55 @@ Deno.serve(async (req) => {
       if (error) throw error;
       await record(db, req, 'recovery', me.uid, true, `recovery email confirmed ${maskEmail(used.email)}`, who, false);
       return json({ ok: true, email: maskEmail(used.email) });
+    }
+
+    // ------------------------------------------------------------ passkeys: add, list, remove (fully signed in)
+    if (action === 'passkey_add_options' || action === 'passkey_add' || action === 'passkey_list' || action === 'passkey_remove') {
+      if (me.state !== 'ready') return json({ error: 'Finish signing in first.', code: 'AUTH_' + me.state.toUpperCase() }, 403);
+      const { data: have, error } = await db.from('passkeys').select('id, public_key, sign_count, transports, device, created_at, last_used_at')
+        .eq('staff_id', me.uid).order('created_at');
+      if (error) throw error;
+      if (action === 'passkey_list') {
+        return json({ passkeys: (have ?? []).map((k) => ({ id: k.id, device: k.device, created_at: k.created_at, last_used_at: k.last_used_at })) });
+      }
+      if (action === 'passkey_remove') {
+        const id = str(body.id, 1400);
+        const { data: gone } = await db.from('passkeys').delete().eq('staff_id', me.uid).eq('id', id).select('device').maybeSingle();
+        if (!gone) return json({ error: 'That passkey is already gone.' }, 404);
+        await record(db, req, 'passkey', null, true, `removed (${gone.device ?? 'device'})`, who, false);
+        return json({ ok: true });
+      }
+      const rp = rpOf(req);
+      if (!rp) return json({ error: 'Fingerprint sign-in works only in the app itself.' }, 400);
+      const g = await gate(db, 'passkey_add', ip, me.uid);
+      if (!g.allowed) return refuse(g);
+      if ((have ?? []).length >= MAX_PASSKEYS) return json({ error: `You already have ${MAX_PASSKEYS} devices with fingerprint sign-in. Remove one first.` }, 409);
+      if (action === 'passkey_add_options') {
+        const options = await registerOptions(rp.rpID, me.staff, (have ?? []) as Stored[]);
+        return json({ options, token: await sealChallenge(await passkeyKey(db), { c: options.challenge, p: 'register', u: me.uid, r: rp.rpID }) });
+      }
+      const sealed = await openChallenge(await passkeyKey(db), str(body.token, 1000), 'register', me.uid, rp.rpID);
+      const response = body.response as { id?: unknown } | undefined;
+      if (!sealed || !response || typeof response.id !== 'string' || !await redeem(db, sealed.c, sealed.e)) {
+        await record(db, req, 'passkey_add', me.uid, false, 'bad_request', who);
+        return json({ error: 'That took too long. Try again.' }, 400);
+      }
+      let k: Awaited<ReturnType<typeof checkRegistration>> = null;
+      const auto = body.auto === true;
+      try { k = await checkRegistration(response as never, sealed.c, rp, auto); } catch (e) { console.error('passkey add', String(e).slice(0, 200)); }
+      if (!k) {
+        await record(db, req, 'passkey_add', me.uid, false, 'not_verified', who);
+        return json({ error: 'This phone could not confirm your fingerprint or face. Try again.' }, 400);
+      }
+      const device = deviceName(clientUa(req));
+      const { error: e2 } = await db.from('passkeys').insert({ id: k.id, staff_id: me.uid, public_key: k.public_key, sign_count: k.sign_count,
+        transports: k.transports, backed_up: k.backed_up, device });
+      if (e2) {
+        if (e2.code === '23505') return json({ error: 'This phone already has fingerprint sign-in.' }, 409);
+        throw e2;
+      }
+      await record(db, req, 'passkey_add', null, true, `added (${device}${auto ? ', automatically after sign-in' : ''})`, who, false);
+      return json({ ok: true, id: k.id, device });
     }
 
     return json({ error: 'Unknown action.' }, 400);

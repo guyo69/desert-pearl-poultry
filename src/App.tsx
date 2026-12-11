@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { revealFrom, startOrigins, takeOrigin } from './ui/motion';
 import { Sky } from './ui/Sky';
 import { setScreens } from './ui/nav';
+import { addPasskey, settlePasskeyUse, shouldOffer, takePasswordSignIn } from './lib/passkey';
 import { AUTH_EVENT, RELOAD_EVENT, authStatus, dataVersion, firstDashboard, flushOutbox, forgetLegacyStorage, loadDashboard, markSignedIn, prefetchDashboard, rpc, setOutboxUser, signedHint, signOut as endSession, type AuthStatus, type AuthUser } from './lib/api';
 import { forgetFigures, readFigures, saveFigures } from './lib/outbox';
 import { OfflineBar } from './ui/Offline';
@@ -158,7 +159,7 @@ function signIn(st: AuthStatus, u: AuthUser | undefined, notice: string, setNoti
   if (st.state === 'mfa_enroll' && u) return <MfaEnroll user={u} onDone={check} onSignOut={() => out()} />;
   if (st.state === 'mfa_verify' && u) return <MfaVerify user={u} onSignOut={() => out()}
     onDone={(r: { used_backup?: boolean; backup_codes_left?: number }) => { if (r.used_backup) setNotice(`You used a backup code. ${r.backup_codes_left ?? 0} left. Make new ones under My account.`); check(); }} />;
-  return <Login setupNeeded={st.setup_needed} notice={notice || (st.state === 'temp_expired' ? 'Your temporary password expired. Ask the owner to reset it.' : '')} onDone={() => { setNotice(''); check(); }} />;
+  return <Login setupNeeded={st.setup_needed} passkeys={st.passkeys} notice={notice || (st.state === 'temp_expired' ? 'Your temporary password expired. Ask the owner to reset it.' : '')} onDone={() => { setNotice(''); check(); }} />;
 }
 
 const POLL_MS = 60_000;        // ask "has anything changed?" once a minute while the app is on screen
@@ -246,10 +247,10 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
   const out = (everywhere = false) => { setD(null); signOut(everywhere); };
   if (!D && !err) return <AppSkeleton />;
   if (!D) return <div className="center">{err ? <div className="card" style={{ maxWidth: 440 }}><h3>Cannot load the farm data</h3><p className="muted">{err}</p><div className="row-btns"><button className="btn" onClick={reload}>Try again</button><button className="btn alt" onClick={() => out()}>Sign out</button></div></div> : null}</div>;
-  return <UIProvider afterSave={reload} field={D.me.role !== 'owner' && D.me.role !== 'manager'}><Shell D={D} version={version} err={err} signOut={out} reload={reload} stale={stale} user={field ? user.id : null} /></UIProvider>;
+  return <UIProvider afterSave={reload} field={D.me.role !== 'owner' && D.me.role !== 'manager'}><Shell D={D} version={version} err={err} signOut={out} reload={reload} stale={stale} user={field ? user.id : null} passkeys={user.passkeys} /></UIProvider>;
 }
 
-function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard; version: number; err: string; signOut: (everywhere?: boolean) => void; reload: () => void; stale: number | null; user: string | null }) {
+function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D: Dashboard; version: number; err: string; signOut: (everywhere?: boolean) => void; reload: () => void; stale: number | null; user: string | null; /** devices with fingerprint sign-in; absent when the server does not offer it */ passkeys?: number }) {
   const ui = useUI(), online = useOnline();
   const tabs = ROLE_TABS[D.me.role];
   setScreens(tabs);
@@ -269,15 +270,28 @@ function Shell({ D, version, err, signOut, reload, stale, user }: { D: Dashboard
     return () => el.removeAttribute('data-field');
   }, [D.me.role]);
 
-  // the owner is asked for a recovery email after signing in, until one is confirmed
+  // the owner is asked for a recovery email after signing in, until one is confirmed;
+  // anyone who just typed a password is then offered fingerprint or face sign-in (11 Dec 2026)
   useEffect(() => {
-    if (D.me.role !== 'owner') return;
+    const typed = takePasswordSignIn(), usedKey = settlePasskeyUse(D.me.id);
+    const offerKey = () => {
+      if (!typed || usedKey || passkeys === undefined) return;
+      shouldOffer(D.me.id, true).then(async (ok) => {
+        if (!ok) return;
+        // newer phones can turn it on with no question when their password manager filled the password
+        try { await addPasskey(D.me.id, true); ui.toast('Fingerprint sign-in is on for this phone.'); return; } catch { /* ask instead */ }
+        const { PasskeyOffer } = await import('./views/Passkeys');
+        ui.openPanel('Sign in faster', <PasskeyOffer staffId={D.me.id} twoStep={D.me.role === 'owner' || D.me.role === 'manager'}
+          onClose={() => ui.close()} />);
+      }).catch(() => {});
+    };
+    if (D.me.role !== 'owner') { offerKey(); return; }
     let later = false;
     try { later = sessionStorage.getItem('dpv-recovery-later') === '1'; } catch { /* storage blocked */ }
-    if (later) return;
+    if (later) { offerKey(); return; }
     authStatus().then((s) => {
       const r = s.user?.recovery;
-      if (!r || r.email || !r.mail_ready) return;
+      if (!r || r.email || !r.mail_ready) { offerKey(); return; }
       const skip = () => { try { sessionStorage.setItem('dpv-recovery-later', '1'); } catch { /* ignore */ } ui.close(); };
       import('./views/Auth').then(({ RecoveryEmail }) => ui.openPanel('Add a recovery email', <>
         <RecoveryEmail onDone={(m) => { ui.close(); ui.toast(`Recovery email confirmed: ${m}.`); }} />

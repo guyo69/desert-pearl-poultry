@@ -60,6 +60,20 @@ describe('sign-in', () => {
     expect(hdr(calls[0], 'Authorization')).toBeUndefined();
   });
 
+  it('fingerprint sign-in: public, sends the app address, and its session goes into the same cookies', async () => {
+    upstream = () => ok({ state: 'ready', credential: 'cred1', session: { access_token: jwt(3600), refresh_token: 'rt2', expires_in: 3600 } });
+    const r = await handler(req('auth/passkey_login', { token: 't', response: { id: 'cred1' } }));
+    expect(await r.json()).toEqual({ state: 'ready', credential: 'cred1' });
+    expect(setCookies(r)).toHaveLength(2);
+    expect(hdr(calls[0], 'x-dpv-origin')).toBe(ORIGIN);
+    expect(hdr(calls[0], 'Authorization')).toBeUndefined();
+    // adding one needs a session
+    calls = [];
+    const r2 = await handler(req('auth/passkey_add_options'));
+    expect(r2.status).toBe(401);
+    expect(calls).toHaveLength(0);
+  });
+
   it('clears the cookies on sign-out', async () => {
     upstream = () => ok({ ok: true, clear_session: true });
     const r = await handler(req('auth/logout', {}, { cookie: `__Host-dpv_at=${jwt(3600)}; __Host-dpv_rt=rt1` }));

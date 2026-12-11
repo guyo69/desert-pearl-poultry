@@ -9,7 +9,7 @@
 // session. Requests must be same-origin and carry the X-DPV header (CSRF).
 //
 // Routes (?r=...):
-//   auth/<action>   POST  sign-in, passwords, two-step   -> edge function `auth`
+//   auth/<action>   POST  sign-in, passwords, two-step, passkeys -> edge function `auth`
 //   rpc/<name>      POST  dashboard, data_version, shop_day, gaps, activity, rpc_*, security_log -> database
 //   admin           POST  owner's staff tools             -> edge function `staff-admin`
 //   push-key        GET   public key for phone notifications
@@ -24,8 +24,9 @@ const RT = '__Host-dpv_rt';
 const MAX_AGE = 12 * 3600;          // matches the database's 12-hour session limit
 const MAX_BODY = 64 * 1024;
 const AUTH_ACTIONS = new Set(['challenge', 'login', 'status', 'set_password', 'mfa_enroll', 'mfa_confirm', 'mfa_verify',
-  'backup_codes', 'mfa_disable', 'logout', 'logout_all', 'bootstrap', 'reset_request', 'reset_confirm', 'recovery_start', 'recovery_confirm']);
-const PUBLIC_AUTH = new Set(['challenge', 'login', 'bootstrap', 'reset_request', 'reset_confirm']);
+  'backup_codes', 'mfa_disable', 'logout', 'logout_all', 'bootstrap', 'reset_request', 'reset_confirm', 'recovery_start', 'recovery_confirm',
+  'passkey_options', 'passkey_login', 'passkey_add_options', 'passkey_add', 'passkey_list', 'passkey_remove']);
+const PUBLIC_AUTH = new Set(['challenge', 'login', 'bootstrap', 'reset_request', 'reset_confirm', 'passkey_options', 'passkey_login']);
 const RPC = /^(rpc_[a-z_]{1,40}|dashboard|activity|security_log|data_version|shop_day|gaps)$/;
 
 interface Env { url: string; anon: string; secret: string }
@@ -105,6 +106,8 @@ const upstreamHeaders = (e: Env, req: Request, token: string | null) => {
   const h: Record<string, string> = {
     apikey: e.anon, 'Content-Type': 'application/json',
     'x-dpv-gateway': e.secret, 'x-dpv-client-ip': clientIp(req), 'x-dpv-client-ua': (req.headers.get('user-agent') ?? '').slice(0, 200),
+    // the app's own address (badOrigin has refused any other); fingerprint sign-in is tied to it
+    'x-dpv-origin': new URL(req.url).origin,
   };
   if (token) h.Authorization = `Bearer ${token}`;
   return h;
