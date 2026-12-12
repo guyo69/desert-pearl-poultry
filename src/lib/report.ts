@@ -103,9 +103,13 @@ export function buildWeekReport(D: Dashboard, R: WeeklyReport | null): WeekRepor
 
   // records first: everything else rests on them
   if (coverage && coverage.pct < 95) {
-    const top = coverage.gaps.slice(0, 4).map((g) => `${g.where} (${g.missing.join(', ')}, ${plural(g.days.length, 'day')})`);
+    // never "Not entered: ." (12 Dec 2026): a place with no list of what is missing gets just its days, and with no places the sentence is left out
+    const named = coverage.gaps.filter((g) => g.where);
+    const top = named.slice(0, 4).map((g) => { const what = g.missing.filter(Boolean), days = g.days.length ? plural(g.days.length, 'day') : '';
+      const inner = [what.join(', '), days].filter(Boolean).join(', ');
+      return inner ? `${g.where} (${inner})` : g.where; });
     findings.push({ sev: coverage.pct < 60 ? 'red' : 'amber', area: 'Records', title: `${coverage.entered} of ${coverage.expected} daily records entered (${coverage.pct}%)`,
-      text: `The figures in this report cover the days that were entered. Not entered: ${list(top)}${coverage.gaps.length > 4 ? `, and ${plural(coverage.gaps.length - 4, 'more place')}` : ''}.`,
+      text: `The figures in this report cover the days that were entered.${top.length ? ` Not entered: ${list(top)}${named.length > 4 ? `, and ${plural(named.length - 4, 'more place')}` : ''}.` : ' Days with gaps, under Alerts, lists what is missing.'}`,
       action: 'Enter each day\'s records by 9 am the next morning; the farm manager fills older gaps from Days with gaps', who: 'All staff' });
   }
 

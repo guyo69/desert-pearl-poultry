@@ -96,6 +96,7 @@ export function AlertList({ list, limit }: { list: Alert[]; limit?: number }) {
   ))}</div>;
 }
 
+const SCALE: [string, string, string][] = [['none', 'No buffer', 'under 25%'], ['low', 'Low', '25–49%'], ['watch', 'Watch', '50–74%'], ['good', 'Good', '75–99%'], ['full', 'Full', '100%+']];
 /** Five-band gauge used for both the feed store and the water tank. */
 function Gauge({ level, b, label }: { level: number; b: Band; label: string }) {
   const pos = (Math.max(0, Math.min(1.25, level)) / 1.25) * 100;
@@ -104,7 +105,8 @@ function Gauge({ level, b, label }: { level: number; b: Band; label: string }) {
     <div className="gauge" role="img" aria-label={`${label} ${pct(level, 0)}, ${b.label}`}>
       <div className="bands">{order.map((k) => <i key={k} className={BANDS[k] === b ? 'on' : ''} style={{ background: `var(${BANDS[k].color})` }} />)}</div>
       <div className="mark" style={{ left: `${pos}%`, borderColor: `var(${b.color})` }} />
-      <div className="scale"><span>No buffer &lt;25%</span><span>Low 25–49</span><span>Watch 50–74</span><span>Good 75–99</span><span>Full 100%+</span></div>
+      {/* name above, range below, each on one line so nothing breaks mid-number on a phone (12 Dec 2026); the band it is in stands out */}
+      <div className="scale" aria-hidden="true">{SCALE.map(([k, name, range]) => <span key={k} className={b.key === k ? 'on' : ''}><b>{name}</b><small>{range}</small></span>)}</div>
     </div>
   );
 }

@@ -49,6 +49,16 @@ describe('the weekly report', () => {
     expect(W.findings[0].title).toBe('8 of 73 daily records entered (11%)');
     expect(W.coverage?.gaps[0].where).toBe('House A');
   });
+  it('never leaves an empty list in a sentence ("Not entered: .")', () => {
+    for (const gaps of [[], [{ where: 'House B', days: [], missing: [] }], [{ where: 'House B', days: ['Mon 2 Nov'], missing: [] }]]) {
+      const X = buildWeekReport(D, { ...R, completeness: { pct: 40, entered: 4, expected: 10, gaps } as any });
+      const text = X.findings[0].text;
+      expect(text).not.toMatch(/: \./);
+      expect(text).not.toMatch(/\(\s*,|,\s*\)|\(\)/);
+      expect(JSON.stringify(X)).not.toMatch(/Not entered: \./);
+    }
+    expect(W.findings[0].text).toContain('Not entered: House A (eggs, water, 1 day).');
+  });
   it('judges each flock against its age and flags a 100% target', () => {
     expect(W.flocks.length).toBeGreaterThan(0);
     expect(W.flocks.every((r) => r.guide == null || (r.guide > 0 && r.guide < 1))).toBe(true);

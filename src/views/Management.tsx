@@ -254,7 +254,7 @@ export function Report({ D, version }: ViewProps) {
     {W.coverage && W.coverage.gaps.length > 0 && <Card title="Data coverage" aside={<span className="muted">{W.coverage.entered} of {W.coverage.expected} daily records</span>}>
       <div className="cov"><span style={{ width: `${Math.min(100, W.coverage.pct)}%` }} /></div>
       <div className="tblw"><table><thead><tr><th>Place</th><th>Not entered</th><th>Days</th></tr></thead>
-        <tbody>{W.coverage.gaps.map((g) => <tr key={g.where}><td>{g.where}</td><td>{g.missing.join(', ')}</td><td>{g.days.join(', ')}</td></tr>)}</tbody></table></div>
+        <tbody>{W.coverage.gaps.map((g) => <tr key={g.where}><td>{g.where}</td><td>{g.missing.join(', ') || 'Not listed'}</td><td>{g.days.join(', ') || 'Not listed'}</td></tr>)}</tbody></table></div>
       <p className="rep-note">Days that were not entered are left out of every figure above rather than counted as zero. Days with gaps, under Alerts, opens each one to fill in.</p></Card>}
     <p className="rep-note" style={{ margin: '0 4px' }}>{W.guideNote} Source: Hy-Line Brown Commercial Layers performance standards.</p>
     {(D.me.role === 'owner' || D.me.role === 'manager') && <MonthBooks D={D} />}

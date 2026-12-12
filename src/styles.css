@@ -1087,3 +1087,10 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .rail .rail-loc+.rail-h{padding-top:0}
 }
 
+/* ---------- gauge legend a phone can read (12 Dec 2026) ---------- */
+.gauge .scale{gap:2px;font-size:12px;line-height:1.25}
+.gauge .scale span{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.gauge .scale b{font-weight:500;white-space:nowrap;color:var(--muted)}
+.gauge .scale small{font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);opacity:.85}
+.gauge .scale span.on b{font-weight:700;color:var(--fg)}
+.gauge .scale span.on small{color:var(--fg);opacity:1}

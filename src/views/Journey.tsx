@@ -256,7 +256,7 @@ export function MissingDays({ D, gaps }: { D: Dashboard; gaps: Gap[] | null }) {
     <p className="muted" style={{ margin: '0 0 8px', fontSize: 13.5 }}>{gapSummary(gaps)}.{canEnter(D) ? ' Fill a missed day from the paper book, or mark an outlet closed.' : ' The farm manager or the person on duty fills these in.'}</p>
     <div className="list">{shown.map((g) => <div className="li" key={`${g.day}-${g.scope}-${g.id}`}>
       <span className={av('var(--f-watch)')}><Icon name="clock" /></span>
-      <div className="mid"><b>{dlabel(g.day)} · {g.name}</b><small>Not entered: {g.missing.join(', ')}</small></div>
+      <div className="mid"><b>{dlabel(g.day)} · {g.name}</b><small>{g.missing.length ? `Not entered: ${g.missing.join(', ')}` : 'Something is not entered'}</small></div>
       {canEnter(D) && <div className="end"><button className="act" onClick={() => open(g)}>Fill in</button></div>}</div>)}</div>
     {gaps.length > 5 && <button className="lnk" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${gaps.length}`}</button>}
   </Card>;
