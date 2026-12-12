@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode, Fragment } from 'react';
 import { revealFrom, startOrigins, takeOrigin } from './ui/motion';
 import { Sky } from './ui/Sky';
 import { setScreens } from './ui/nav';
@@ -89,6 +89,22 @@ const ROLE_TABS: Record<Role, string[]> = {
   store: ['store', 'mill', 'feed', 'meds', 'srecords', 'me'],
   pos: ['today', 'pstock', 'psales', 'pmoney', 'me'],
 };
+/**
+ * The farm manager's 15 sections in a few groups (12 Dec 2026), in the menu (More) and the side rail, the way
+ * apps with many sections lay out their More screen: a short grouped list under plain headings. The bottom bar
+ * keeps its first four; search still finds every section. A section missing from the groups is listed at the end.
+ */
+const ROLE_GROUPS: Partial<Record<Role, [string, string[]][]>> = {
+  manager: [['Today', ['alerts', 'ov', 'report']], ['Farm', ['pclerk', 'health', 'feed', 'water']],
+    ['Store and mill', ['store', 'meds', 'mill']], ['Eggs and money', ['stock', 'money']], ['Records', ['records', 'activity']], ['', ['settings']]],
+};
+function groupsOf(role: Role, tabs: string[]): [string, string[]][] {
+  const g = ROLE_GROUPS[role];
+  if (!g) return [['', tabs]];
+  const out = g.map(([n, t]): [string, string[]] => [n, t.filter((x) => tabs.includes(x))]).filter(([, t]) => t.length);
+  const rest = tabs.filter((t) => !g.some(([, x]) => x.includes(t)));
+  return rest.length ? [...out, ['', rest]] : out;
+}
 const ROLE_NAME: Record<Role, string> = { owner: 'Owner', manager: 'Farm Manager', clerk: 'Production Clerk and farm counter', store: 'Inventory Clerk', pos: 'Sales point' };
 
 function useOnline() {
@@ -364,7 +380,8 @@ function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D:
     <OfflineBar online={online} stale={stale} user={user} />
     <div className="shell">
       <nav className="rail" aria-label="Sections"><div className="rail-loc">{loc?.name ?? 'All locations'}</div>
-        {tabs.map((t) => <button key={t} aria-current={tab === t} onClick={() => go(t)} data-tip={`tab:${t}`}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}
+        {groupsOf(D.me.role, tabs).map(([n, ts], i) => <Fragment key={n || i}>{n && <div className="rail-h">{n}</div>}
+          {ts.map((t) => <button key={t} aria-current={tab === t} onClick={() => go(t)} data-tip={`tab:${t}`}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}</Fragment>)}
         {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}</nav>
       <main key={tab} ref={page}>
         {D.me.backup_codes_left !== undefined && D.me.mfa_enabled && D.me.backup_codes_left <= 2 && tab !== 'me' && <div className="banner warn"><div><b>{D.me.backup_codes_left} backup code{D.me.backup_codes_left === 1 ? '' : 's'} left</b><p>Make a new set so you can still sign in if your phone is lost.</p></div><button className="btn sm" onClick={() => go('me')}>My account</button></div>}
@@ -379,11 +396,13 @@ function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D:
     {jobs.length > 0 && !drawer && <Dial key={tab} jobs={jobs} />}
     {drawer && <div className="drawer" onClick={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}>
       <nav><div className="dh"><b>{D.me.display_name}</b><small>{ROLE_NAME[D.me.role]}{loc ? ` · ${loc.name}` : ''}</small></div>
-        {tabs.map((t) => <button key={t} onClick={() => go(t)}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}
-        {/* your account sits in Settings for the owner and the farm manager (8 Dec 2026) */}
-        {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}
-        <button onClick={() => go(tabs.includes('me') ? 'me' : 'settings')}><Icon name="shield" />Password &amp; two-step sign-in</button>
-        <button onClick={() => signOut()}><Icon name="logout" />Sign out</button>
+        {groupsOf(D.me.role, tabs).map(([n, ts], i) => <Fragment key={n || i}>{n && <div className="dg-h">{n}</div>}
+          <div className="dgrp">{ts.map((t) => <button key={t} aria-current={tab === t} onClick={() => go(t)}><Icon name={TABS[t].icon} />{TABS[t].label}</button>)}</div></Fragment>)}
+        <div className="dgrp">
+          {/* your account sits in Settings for the owner and the farm manager (8 Dec 2026) */}
+          {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}
+          <button onClick={() => go(tabs.includes('me') ? 'me' : 'settings')}><Icon name="shield" />Password &amp; two-step sign-in</button>
+          <button onClick={() => signOut()}><Icon name="logout" />Sign out</button></div>
         <div className="note">Desert Pearl Ventures Ltd · Tuala Farm Fresh Eggs</div></nav></div>}
   </>;
 }
