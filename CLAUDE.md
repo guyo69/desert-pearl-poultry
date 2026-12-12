@@ -280,6 +280,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - The app shows none of this until `status` answers `passkeys: true`, which needs the new `auth` function deployed and the gateway sending `x-dpv-origin`.
 - Tested: `supabase/functions/tests/passkey_test.ts` (addresses, sealed tokens, device names) and a full add and sign-in run against Chromium's virtual authenticator (replayed challenge refused, old response with a new challenge refused, a second key on the same phone refused, no user verification refused).
 
+## Sections in groups, gauge legend, no empty lists (12 Dec 2026)
+- The farm manager's 15 sections are grouped in the menu (More) and the desktop side rail (`ROLE_GROUPS` in `App.tsx`): Today (Alerts, Overview, Report), Farm (Production clerk, Flock health, Feed, Water), Store and mill (Store, Store items, Feed mill), Eggs and money (Stock, Money), Records (Records, Activity), then Settings. The bottom bar is unchanged (first four, then More); search still lists every section; a section left out of the groups shows at the end. Other roles keep one flat list. The current section is marked in the menu.
+- Gauge legend (`widgets.tsx` Gauge): name above range ("Watch" / "50–74%"), each on one line at 12 px; the band the gauge is in is bold.
+- Weekly report: the records finding never says "Not entered: ." (a place with no list gets only its days; with no places it points to Days with gaps under Alerts); the Data coverage table says "Not listed" for an empty cell; Days with gaps never shows an empty "Not entered:". Test in `tests/report.test.ts`.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
