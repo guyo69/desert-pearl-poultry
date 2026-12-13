@@ -52,7 +52,8 @@ function StepList({ steps, next }: { steps: Step[]; next?: Step }) {
   const row = (s: Step, i: number) => <li key={i} className={`${s.done ? 'done' : ''}${s === next ? ' next' : ''}`}>
     <span className="tick" aria-hidden>{s.done ? <Icon name="check" /> : i + 1}</span>
     <div className="mid"><b>{s.label}{s.optional && !s.done ? <em> · if any</em> : null}</b><small>{s.detail}</small></div>
-    {s.go && <button className={`btn sm${s === next ? '' : ' alt'}`} onClick={s.go} data-tip={`step:${s.label}`}>{s.act ?? (s.done ? 'Add more' : 'Start')}</button>}
+    {/* one filled button a screen (13 Dec 2026): the "Do this next" card above holds it, so every step here is the soft kind */}
+    {s.go && <button className="btn sm alt" onClick={s.go} data-tip={`step:${s.label}`}>{s.act ?? (s.done ? 'Add more' : 'Start')}</button>}
   </li>;
   const done = steps.map((s, i) => [s, i] as const).filter(([s]) => s.done);
   // with two or fewer done, folding saves little: show the list as it is
