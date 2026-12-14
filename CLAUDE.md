@@ -286,6 +286,13 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - Gauge legend (`widgets.tsx` Gauge): name above range ("Watch" / "50–74%"), each on one line at 12 px; the band the gauge is in is bold.
 - Weekly report: the records finding never says "Not entered: ." (a place with no list gets only its days; with no places it points to Days with gaps under Alerts); the Data coverage table says "Not listed" for an empty cell; Days with gaps never shows an empty "Not entered:". Test in `tests/report.test.ts`.
 
+## Faster Next, reminders that reach staff, missed days (14 Dec 2026)
+- Next in step-by-step forms (field telemetry: about 0.6 s on staff phones): the new question is painted before its box takes the focus (which brings up the phone keyboard); back to the top happens before the change, with no forced layout; `.sheet` has layout and paint containment; while a sheet is open the frosted bars under the scrim drop their blur. In a throttled headless Chrome Next already answers in 0.07 to 0.3 s and the drawing per frame fell about a quarter; the phone keyboard and phone graphics are not in that test, so judge it by `client_errors` ("Slow to answer a tap", "on Next") over the next week.
+- Same as yesterday never copies water for a house with a meter (all intake since 9 Dec comes from meter readings, `water_logs.reading_id`); the house sheet's Water drunk box says to leave it empty for a metered house.
+- Reminders: only the owner had phone notifications on. After a person's first save (`dpv-saved-once`), field Home shows "Get a reminder on this phone" (Turn on reminders / Not now, 14 days). My account row is "Reminders on this phone", with what arrives and when. No server change: the 19:00 evening reminder already falls just after the busiest hour for entries (production clerk 18:00 to 19:00; sales points 17:00 to 19:00), the right moment to catch what is still missing; earlier would ping people in the middle of entering.
+- Missed days: under This week, each missed day this week with what is missing; a tap explains that only the owner or farm manager can enter an earlier day (`_day` refuses it for everyone else) and to pass the figures on. The week note is left out when the list shows.
+- Evening lead: from 17:00 Nairobi, while two or more houses have no eggs, Do this next is "Whole day in one sheet" (eggs and deaths for every house on one page).
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
