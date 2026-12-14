@@ -302,6 +302,12 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
   `cd /d %USERPROFILE%\Downloads\dpp-r && git fetch ..\dpp-vX.Y.Z.bundle feat/store-clerk-tools && git push origin FETCH_HEAD:main && git fetch ..\dpp-vX.Y.Z.bundle refs/tags/vX.Y.Z:refs/tags/vX.Y.Z && git push origin vX.Y.Z`
 - The user guides keep their own document numbers (v1.0 to v1.2); they say which app release they describe.
 
+## The monthly workbook by email (14 Dec 2026, v1.2.0, migration 39)
+- `select report_link()` (database console or a scheduled task; no app role can run it) returns `https://desert-pearl-poultry.vercel.app/api/report?m=YYYY-MM&exp=..&sig=..`, signed with the gateway secret (HMAC-SHA256 of `m.exp`), good for 6 hours by default (`report_link(month, hours)`, at most 48). Nothing secret is in it.
+- `api/report.ts` checks the link, asks the `report-data` edge function (gateway secret) for `_report_data(month)` and builds the file with `buildMonthBook`, the same steps as the in-app download (corrections, farm tabs, each place's kind). So the emailed workbook and the downloaded one are the same file.
+- `_month_book_export`, `_corrections_export`, `_farm_report_export` are copies of `rpc_month_book`, `rpc_corrections`, `rpc_farm_report` less the sign-in check; only `_report_data` is callable, by the service role. When one of those rpc_* changes, change its copy in the same migration; `supabase/tests/27_report_export.sql` fails if they differ.
+- The email: scheduled task "Desert Pearl workbook email" sends from `Desert Pearl <reports@studio.sagedesigns.co.ke>` (Resend, verified domain) with the workbook attached by URL (Resend fetches it) and a short plain report. Test week: daily at 20:00 Nairobi to the developer; production: Fridays at 20:00.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

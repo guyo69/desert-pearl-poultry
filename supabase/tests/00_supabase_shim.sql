@@ -3,6 +3,9 @@
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
+-- pgcrypto lives in the extensions schema on Supabase (hmac for signed report links, 14 Dec 2026)
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create function auth.uid() returns uuid language sql stable as $$
