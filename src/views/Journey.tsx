@@ -15,6 +15,9 @@ import { Card, Empty, av } from '../ui/widgets';
 import { enablePush, pushStatus } from '../lib/push';
 import type { Work } from '../ui/work';
 
+/** The hour of the day in Nairobi, whatever the phone's time zone. */
+const nairobiHour = (now = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Nairobi' }).format(now));
+
 interface Step { label: string; detail: string; done: boolean; optional?: boolean; go?: () => void; act?: string; work?: Work; icon?: string }
 
 /**
@@ -35,10 +38,11 @@ function NextUp({ next, left, extra }: { next?: Step; left: number; extra?: Step
   </section>;
 }
 
-function Steps({ D, title, steps, aside }: { D: Dashboard; title: string; steps: Step[]; aside?: ReactNode }) {
+function Steps({ D, title, steps, aside, lead }: { D: Dashboard; title: string; steps: Step[]; aside?: ReactNode;
+  /** shown in Do this next instead of the first step, with how many steps it covers (the evening whole-day sheet) */ lead?: { step: Step; covers: number } }) {
   const left = steps.filter((s) => !s.done && !s.optional).length;
   const next = steps.find((s) => !s.done && !s.optional);
-  return <><NextUp next={next} left={left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><RemindersOffer D={D} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
+  return <><NextUp next={lead?.step ?? next} left={lead ? Math.max(1, left - lead.covers + 1) : left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><RemindersOffer D={D} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
     <StepList steps={steps} next={next} />
   </Card></>;
 }
@@ -106,7 +110,12 @@ export function ClerkSteps({ D }: { D: Dashboard }) {
     { label: 'Send eggs to the outlets', detail: sent ? 'Sent today. Each place confirms on arrival.' : 'Enter the eggs for each place, all in one entry', done: sent, go: () => ui.openForm(dispatchForm(D, 'FARM')), act: 'Send', work: 'out', icon: 'truck' },
     ...counterEnd,
   ];
-  return <Steps D={D} title="Today on the farm" steps={steps} aside={<button className="lnk" onClick={() => ui.openForm(houseDayForm(D))}>Whole day in one sheet</button>} />;
+  // in the evening, when most farm entries happen in one sitting (17:00 to 19:00 Nairobi), the whole-day sheet comes first
+  // while two or more houses still have no eggs: every house's eggs and deaths on one page instead of one house at a time
+  // (14 Dec 2026). Water stays with the meters (the sheet's litres would count a metered house twice).
+  const lead = nairobiHour() >= 17 && noEggs.length >= 2 ? { covers: 1, step: { label: 'Whole day in one sheet', detail: `Eggs and deaths for ${noEggs.length === D.houses.length ? 'every house' : noEggs.map((h) => h.name).join(' and ')} on one page`,
+    done: false, go: () => ui.openForm(houseDayForm(D)), act: 'Open the sheet', work: 'make' as Work, icon: 'list' } } : undefined;
+  return <Steps D={D} title="Today on the farm" steps={steps} lead={lead} aside={<button className="lnk" onClick={() => ui.openForm(houseDayForm(D))}>Whole day in one sheet</button>} />;
 }
 
 /** Inventory clerk: feed to the houses first, then deliveries and milling as they happen. */
@@ -184,6 +193,7 @@ const STATE_WORD: Record<string, string> = { done: 'complete', missed: 'somethin
  * closed days are left out). Refreshed with the figures; hidden offline.
  */
 function WeekDone({ D }: { D: Dashboard }) {
+  const ui = useUI();
   const [w, setW] = useState<MyWeek | null>(null);
   useEffect(() => { let live = true; loadMyWeek().then((x) => live && setW(x)).catch(() => live && setW(null)); return () => { live = false; }; }, [D]);
   if (!w || !Array.isArray(w.days)) return null;
@@ -196,8 +206,21 @@ function WeekDone({ D }: { D: Dashboard }) {
       <small className="wk-n">{Number(d.day.slice(8))}</small>
       <span className="sr">{d.label}: {STATE_WORD[d.state]}</span>
     </li>)}</ol>
-    <p className="wk-note">{w.streak >= 2 && <Icon name="pulse" />}{weekNote(w, van)}</p>
+    {/* the list below already names the missed days, so the note does not repeat them */}
+    {(w.streak >= 2 || !w.days.some((d) => d.state === 'missed')) && <p className="wk-note">{w.streak >= 2 && <Icon name="pulse" />}{weekNote(w, van)}</p>}
+    {/* their own missed days, each with what is missing (14 Dec 2026). Only the owner and farm manager can enter an
+        earlier day (the server refuses it for everyone else), so the tap says what to pass on to the farm manager. */}
+    {w.days.some((d) => d.state === 'missed') && <ul className="wk-missed-list">{w.days.filter((d) => d.state === 'missed').map((d) =>
+      <li key={d.day}><button type="button" onClick={() => ui.openPanel(d.label, <MissedDay what={d.missing ?? []} />)}>
+        <Icon name="x" /><span><b>{d.label}</b><small>{d.missing?.length ? `Not entered: ${d.missing.join(', ')}` : 'Something is not entered'}</small></span><Icon name="chev" /></button></li>)}</ul>}
   </section>;
+}
+
+function MissedDay({ what }: { what: string[] }) {
+  return <div className="stack-s">
+    <p style={{ margin: 0 }}>{what.length ? <>Not entered that day: <b>{what.join(', ')}</b>.</> : 'Something for that day is not entered.'}</p>
+    <p className="muted small" style={{ margin: 0 }}>Only the farm manager can enter an earlier day. Give them the figures (from your notebook or memory) and they fill it under Days with gaps. Today's entries you make yourself, as usual.</p>
+  </div>;
 }
 
 /**
