@@ -1094,3 +1094,10 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .gauge .scale small{font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);opacity:.85}
 .gauge .scale span.on b{font-weight:700;color:var(--fg)}
 .gauge .scale span.on small{color:var(--fg);opacity:1}
+
+/* ---------- faster Next (14 Dec 2026) ---------- */
+/* a change inside a sheet never makes the page behind it lay out or repaint */
+.sheet{contain:layout paint}
+/* the frosted bars sit under the dark scrim while a sheet is open: their blur is not visible there, and
+   re-blurring them on every frame of the next question's slide-in is the costliest drawing on a cheap phone */
+body:has(.scrim) .appbar,body:has(.scrim) .bnav,body:has(.scrim)::before{backdrop-filter:none;-webkit-backdrop-filter:none}

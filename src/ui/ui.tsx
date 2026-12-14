@@ -208,12 +208,19 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
   const steps = stepped && spec.steps !== false && pages.length > 1 && pages.length <= MAX_STEPS;
   const last = pages.length;                 // the check page comes after the questions
   const at = Math.min(cur, last);
+  // Faster Next (14 Dec 2026): the new question is painted first, then the box gets the focus (which on a phone
+  // brings up the keyboard). Focusing inside the tap made Next wait for layout and the keyboard (about 0.6 s on staff phones).
   useEffect(() => {
-    if (!steps) return;
-    body.current?.scrollTo({ top: 0 });
-    const el = body.current?.querySelector<HTMLElement>('input, select, .choice[aria-pressed="true"], .choice');
-    if (el && at < last) el.focus({ preventScroll: true });
+    if (!steps || at >= last) return;
+    let t = 0;
+    const f = requestAnimationFrame(() => { t = window.setTimeout(() => {
+      const el = body.current?.querySelector<HTMLElement>('input, select, .choice[aria-pressed="true"], .choice');
+      el?.focus({ preventScroll: true });
+    }, 0); });
+    return () => { cancelAnimationFrame(f); clearTimeout(t); };
   }, [at, steps, last]);
+  /** Moves to another question: back to the top while the layout is still clean (cheap), then the new page renders. */
+  const goTo = (n: number) => { if (body.current && body.current.scrollTop) body.current.scrollTop = 0; setCur(n); };
   const save = async () => {
     if (busy) return;
     setBusy(true); setErr(''); setPhase('busy');
@@ -244,7 +251,7 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
     }
     finally { setBusy(false); }
   };
-  const submit = (e: React.FormEvent) => { e.preventDefault(); if (steps && at < last) setCur(at + 1); else save(); };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (steps && at < last) goTo(at + 1); else save(); };
 
   if (done !== null) return (
     <div className="sheet done" role="dialog" aria-label="Saved">
@@ -273,9 +280,9 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
                 {pages[at].live && spec.calc && <div className="calc">{spec.calc(v)}</div>}
                 {pages[at].quick && spec.buttons && <div className="row-btns">{spec.buttons(v, set)}</div>}
                 {f.fields.map((x, j) => <FieldView key={j} f={x} v={raw} set={set} big />)}</Fragment>
-              : <FieldView key={i} f={f} v={raw} set={set} big jump={() => setCur(last)} />)}</div>
+              : <FieldView key={i} f={f} v={raw} set={set} big jump={() => goTo(last)} />)}</div>
           : <div className="step-page" key="check">
-              <dl className="answers">{answers(spec.fields, raw, v).map((a) => <button type="button" key={a.label + a.key} onClick={() => setCur(Math.max(0, pages.findIndex((p) => p.key === a.key)))}>
+              <dl className="answers">{answers(spec.fields, raw, v).map((a) => <button type="button" key={a.label + a.key} onClick={() => goTo(Math.max(0, pages.findIndex((p) => p.key === a.key)))}>
                 <dt>{a.label}</dt><dd>{a.text}</dd><Icon name="back" /></button>)}</dl>
               {spec.calc && <div className="calc">{spec.calc(v)}</div>}
               {spec.buttons && !pages.some((p) => p.quick) && <div className="row-btns">{spec.buttons(v, set)}</div>}
@@ -289,7 +296,7 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
       <div className="sheet-f">
         {err && <span className="err" role="alert">{err}</span>}
         {steps && at > 0
-          ? <button type="button" className="btn alt" onClick={() => setCur(at - 1)}><Icon name="back" />Back</button>
+          ? <button type="button" className="btn alt" onClick={() => goTo(at - 1)}><Icon name="back" />Back</button>
           : <button type="button" className="btn alt" onClick={onClose}>Cancel</button>}
         <button type="submit" className={`btn${phase !== 'idle' ? ` saving ${phase}` : ''}`} disabled={busy} aria-busy={phase === 'busy'}>
           {phase === 'busy' ? <><span className="spin" aria-hidden="true" />Saving</>
