@@ -6,7 +6,11 @@
 import { rpcPlain } from './api';
 
 declare const __APP_VERSION__: string;
+declare const __APP_RELEASE__: string;
+/** v1.1.0+ab12cd3: the release and the commit it was built from (sent with problem notes). */
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'local';
+/** v1.1.0: the release, shown in the menu and My account. */
+export const APP_RELEASE = typeof __APP_RELEASE__ === 'string' ? __APP_RELEASE__ : 'local';
 
 export interface Note { kind: 'error' | 'slow'; message: string; screen?: string; detail?: string; metric?: number }
 

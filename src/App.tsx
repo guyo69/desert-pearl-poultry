@@ -16,7 +16,7 @@ import { Dial, type Job } from './ui/Dial';
 import type { FormSpec } from './ui/ui';
 import type { ViewProps } from './views/Management';
 import { TipHost, openHelp, openSearch } from './ui/Help';
-import { note, setScreen, SLOW, startTelemetry, wasHiddenSince } from './lib/telemetry';
+import { APP_RELEASE, note, setScreen, SLOW, startTelemetry, wasHiddenSince } from './lib/telemetry';
 
 // the figures start downloading with the sign-in check when this phone was signed in last time
 prefetchDashboard();
@@ -403,6 +403,6 @@ function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D:
           {!tabs.includes('me') && !tabs.includes('settings') && <button onClick={() => go('me')}><Icon name="user" />My account</button>}
           <button onClick={() => go(tabs.includes('me') ? 'me' : 'settings')}><Icon name="shield" />Password &amp; two-step sign-in</button>
           <button onClick={() => signOut()}><Icon name="logout" />Sign out</button></div>
-        <div className="note">Desert Pearl Ventures Ltd · Tuala Farm Fresh Eggs</div></nav></div>}
+        <div className="note">Desert Pearl Ventures Ltd · Tuala Farm Fresh Eggs<br />Desert Pearl Poultry Manager {APP_RELEASE}</div></nav></div>}
   </>;
 }

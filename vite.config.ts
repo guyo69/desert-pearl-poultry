@@ -1,6 +1,10 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+
+/** The release, MAJOR.MINOR.PATCH from package.json (see CLAUDE.md, Versions). */
+const RELEASE = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 /**
  * `npm run dev`: serves api/gateway.ts at /api/gateway like Vercel does, so the
@@ -32,8 +36,9 @@ function devGateway(): Plugin {
 }
 
 export default defineConfig({
-  // the app version shown with problem notes (the commit Vercel builds)
-  define: { __APP_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)) },
+  // the release people see (v1.1.0), and the same with the commit Vercel built for problem notes (v1.1.0+ab12cd3)
+  define: { __APP_RELEASE__: JSON.stringify(`v${RELEASE}`),
+    __APP_VERSION__: JSON.stringify(`v${RELEASE}+${(process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)}`) },
   plugins: [
     react(),
     devGateway(),

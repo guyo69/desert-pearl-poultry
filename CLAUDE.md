@@ -293,6 +293,15 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - Missed days: under This week, each missed day this week with what is missing; a tap explains that only the owner or farm manager can enter an earlier day (`_day` refuses it for everyone else) and to pass the figures on. The week note is left out when the list shows.
 - Evening lead: from 17:00 Nairobi, while two or more houses have no eggs, Do this next is "Whole day in one sheet" (eggs and deaths for every house on one page).
 
+## Versions (from 14 Dec 2026)
+
+- Releases are numbered `MAJOR.MINOR.PATCH` and shown as `v1.1.0`. The number lives in `package.json` `version`; `vite.config.ts` puts it in the app as `__APP_RELEASE__` (`v1.1.0`, at the foot of the menu) and `__APP_VERSION__` (`v1.1.0+ab12cd3`, the release and the commit Vercel built, sent with problem notes in `client_errors.app`).
+- PATCH (`v1.1.1`): fixes and small changes people barely notice. MINOR (`v1.2.0`): something new people will see or use. MAJOR (`v2.0.0`): a change in how staff work that needs retraining, or one that older phones or data cannot follow.
+- Every push to `main` is a release: bump `package.json` (`npm version patch|minor|major --no-git-tag-version`), add a section at the top of `CHANGELOG.md` in plain words, commit "Release vX.Y.Z", and tag that commit with an annotated tag `vX.Y.Z`. Several commits can go in one release.
+- Bundles for the owner to push are named after the release (`dpp-v1.1.1.bundle`) and carry the tag; the push command sends the branch and the tag:
+  `cd /d %USERPROFILE%\Downloads\dpp-r && git fetch ..\dpp-vX.Y.Z.bundle feat/store-clerk-tools && git push origin FETCH_HEAD:main && git fetch ..\dpp-vX.Y.Z.bundle refs/tags/vX.Y.Z:refs/tags/vX.Y.Z && git push origin vX.Y.Z`
+- The user guides keep their own document numbers (v1.0 to v1.2); they say which app release they describe.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.
