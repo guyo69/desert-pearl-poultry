@@ -44,6 +44,8 @@ function sameAsYesterday(rows: { id: string; name: string; before: number; has: 
   return { label: 'Same as yesterday', detail: todo.map((r) => `${r.name} ${r.show}`).join(' · '), values };
 }
 const kgShow = (kg: number) => `${Math.round(kg * 10) / 10} kg`;
+/** A house with a water meter gets its litres from the readings: copying yesterday's litres would count them twice (14 Dec 2026). */
+const metered = (D: Dashboard, house: string) => (D.meters ?? []).some((m) => m.house_id === house);
 /** Egg inputs by grade, keyed `${p}n`, `${p}b`, `${p}j`, `${p}c` (+ `${p}dmg`). */
 function gradeFields(p: string, o: { def?: Partial<Q>; dmg?: string; only?: Item[]; hint?: Partial<Record<Item, string>> } = {}): Field[] {
   const want = (i: Item) => !o.only || o.only.includes(i);
@@ -96,7 +98,7 @@ export function houseDayForm(D: Dashboard, day?: string): FormSpec {
   const fields: Field[] = [...dateFields(D, 'For a missed day, choose the date. Hens and age are worked out for that day.', day),
     // water drunk is the one figure on the sheet that repeats day to day; eggs and deaths are always counted
     { type: 'fill', fill: (v) => { const d = dayOf(D, v), y = addDays(d, -1);
-      const x = sameAsYesterday(D.houses.map((h) => { const l = waterOn(D, [y], h.id);
+      const x = sameAsYesterday(D.houses.filter((h) => !metered(D, h.id)).map((h) => { const l = waterOn(D, [y], h.id);
         return { id: h.id, name: h.name, before: l, has: waterOn(D, [d], h.id) > 0, key: `${h.id}_water`, show: `${n0(l)} L` }; }));
       return x && { ...x, label: 'Water: same as yesterday' }; } }];
   for (const h of D.houses) fields.push(
@@ -105,7 +107,8 @@ export function houseDayForm(D: Dashboard, day?: string): FormSpec {
     // feed comes from the store (the inventory clerk issues it); only the farm manager enters it here, for days the store did not
     D.me.role === 'manager' ? { type: 'pair', fields: [{ type: 'num', id: `${h.id}_deaths`, label: 'Deaths', suffix: 'birds' }, { type: 'num', id: `${h.id}_feed`, label: 'Feed given (if the store did not issue it)', suffix: 'bags', step: 0.5 }] }
       : { type: 'num', id: `${h.id}_deaths`, label: 'Deaths', suffix: 'birds' },
-    { type: 'num', id: `${h.id}_water`, label: 'Water drunk', suffix: 'L' },
+    { type: 'num', id: `${h.id}_water`, label: 'Water drunk', suffix: 'L',
+      hint: metered(D, h.id) ? 'This house has a meter: leave this empty and read the meter instead, or the water counts twice.' : undefined },
   );
   fields.push({ type: 'select', id: 'no_deaths', label: 'Deaths', def: 'yes',
     options: [['yes', 'No deaths in houses where Deaths is blank'], ['no', 'Not checked yet']] });
@@ -203,7 +206,7 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
       { type: 'select', id: 'house', label: 'House', options: houseOpts(D) },
       { type: 'fill', fill: (v) => {
         const h = D.houses.find((x) => x.id === v.house), day = dayOf(D, v);
-        if (!h) return null;
+        if (!h || metered(D, h.id)) return null;
         const l = waterOn(D, [addDays(day, -1)], h.id);
         return sameAsYesterday([{ id: h.id, name: h.name, before: l, has: waterOn(D, [day], h.id) > 0, key: 'l', show: `${n0(l)} L` }]);
       } },
