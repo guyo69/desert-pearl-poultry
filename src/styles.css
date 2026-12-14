@@ -1101,3 +1101,13 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* the frosted bars sit under the dark scrim while a sheet is open: their blur is not visible there, and
    re-blurring them on every frame of the next question's slide-in is the costliest drawing on a cheap phone */
 body:has(.scrim) .appbar,body:has(.scrim) .bnav,body:has(.scrim)::before{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* ---------- reminders, missed days (14 Dec 2026) ---------- */
+.remind{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:14px 16px;border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow)}
+.remind .remind-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tint);color:var(--accent);flex:none}
+.remind .remind-ic svg{width:20px;height:20px}
+.remind .mid{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.remind .mid b{font-size:16px}
+.remind .mid small{color:var(--muted);font-size:14px;line-height:1.4}
+.remind .remind-btns{display:flex;align-items:center;gap:12px;flex-basis:100%;padding-left:52px}
+.remind .lnk.quiet{background:none;box-shadow:none;color:var(--muted);padding:6px 4px}

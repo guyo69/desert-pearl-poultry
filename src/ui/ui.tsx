@@ -235,6 +235,8 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
     try {
       setEntryLabel(spec.title);
       const r = await spec.onSubmit(v);
+      // the first save on this phone is when field staff are offered reminders (14 Dec 2026)
+      try { localStorage.setItem('dpv-saved-once', '1'); } catch { /* storage blocked */ }
       await tick('ok');
       if (r && typeof r === 'object') { setDone(r); onSaved(); }
       else if (steps) { setDone({ text: r || '' }); onSaved(); }

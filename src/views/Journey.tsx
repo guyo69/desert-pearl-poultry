@@ -12,6 +12,7 @@ import {
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, av } from '../ui/widgets';
+import { enablePush, pushStatus } from '../lib/push';
 import type { Work } from '../ui/work';
 
 interface Step { label: string; detail: string; done: boolean; optional?: boolean; go?: () => void; act?: string; work?: Work; icon?: string }
@@ -37,7 +38,7 @@ function NextUp({ next, left, extra }: { next?: Step; left: number; extra?: Step
 function Steps({ D, title, steps, aside }: { D: Dashboard; title: string; steps: Step[]; aside?: ReactNode }) {
   const left = steps.filter((s) => !s.done && !s.optional).length;
   const next = steps.find((s) => !s.done && !s.optional);
-  return <><NextUp next={next} left={left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
+  return <><NextUp next={next} left={left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><RemindersOffer D={D} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
     <StepList steps={steps} next={next} />
   </Card></>;
 }
@@ -196,6 +197,42 @@ function WeekDone({ D }: { D: Dashboard }) {
       <span className="sr">{d.label}: {STATE_WORD[d.state]}</span>
     </li>)}</ol>
     <p className="wk-note">{w.streak >= 2 && <Icon name="pulse" />}{weekNote(w, van)}</p>
+  </section>;
+}
+
+/**
+ * Reminders that reach staff (14 Dec 2026): only the owner had phone notifications on. After a person's
+ * first save, Home offers them in one tap (the phone then asks to allow notifications). The server sends
+ * a reminder only when something of theirs is still to enter: at 7 pm, just after the busiest hour for
+ * entries (6 to 7 pm), and in the morning for the tank or low stock. Not now waits 14 days.
+ */
+const LATER = 'dpv-remind-later';
+function RemindersOffer({ D }: { D: Dashboard }) {
+  const ui = useUI();
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let saved = false, later = 0;
+    try { saved = localStorage.getItem('dpv-saved-once') === '1'; later = Number(localStorage.getItem(LATER) || 0); } catch { /* storage blocked */ }
+    if (!saved || Date.now() - later < 14 * 86_400_000) return;
+    let live = true;
+    pushStatus().then((s) => { if (live) setShow(s === 'off'); }).catch(() => {});
+    return () => { live = false; };
+  }, [D]);
+  if (!show) return null;
+  const on = async () => {
+    setBusy(true);
+    try { await enablePush(); setShow(false); ui.toast('Reminders are on for this phone.'); }
+    catch (e) { ui.toast((e as Error).message, false); }
+    finally { setBusy(false); }
+  };
+  const later = () => { try { localStorage.setItem(LATER, String(Date.now())); } catch { /* ignore */ } setShow(false); };
+  return <section className="remind" aria-label="Reminders">
+    <span className="remind-ic" aria-hidden="true"><Icon name="bell" /></span>
+    <div className="mid"><b>Get a reminder on this phone</b>
+      <small>{D.me.role === 'store' ? 'Only when something is still to enter, such as low stock in the morning.' : 'Only when something for today is still to enter, at 7 pm.'}</small></div>
+    <div className="remind-btns"><button className="btn sm alt" disabled={busy} onClick={on}>{busy ? 'Turning on…' : 'Turn on reminders'}</button>
+      <button className="lnk quiet" onClick={later}>Not now</button></div>
   </section>;
 }
 

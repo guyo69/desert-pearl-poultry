@@ -43,7 +43,7 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
   const [push, setPush] = useState<string>('…');
   useEffect(() => { pushStatus().then(setPush).catch(() => setPush('unsupported')); }, []);
   const togglePush = async () => {
-    try { if (push === 'on') { await disablePush(); ui.toast('Phone notifications turned off.'); } else { await enablePush(); ui.toast('Phone notifications are on.'); } setPush(await pushStatus()); }
+    try { if (push === 'on') { await disablePush(); ui.toast('Reminders turned off for this phone.'); } else { await enablePush(); ui.toast('Reminders are on for this phone.'); } setPush(await pushStatus()); }
     catch (e) { ui.toast((e as Error).message); }
   };
   const [rec, setRec] = useState<AuthUser['recovery']>(undefined);
@@ -88,8 +88,10 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
         <small>{me.mfa_enabled ? `On · ${me.backup_codes_left} backup code${me.backup_codes_left === 1 ? '' : 's'} left` : 'Off. Adds a code from your phone to every sign-in.'}{me.mfa_required ? ' · required for your role' : ''}</small></div>
         {me.mfa_enabled ? <div className="end"><button className="act" onClick={newCodes}>New codes</button>{!me.mfa_required && <button className="act quiet" onClick={turnOff}>Turn off</button>}</div>
           : <button className="btn sm" onClick={setUp2fa}>Set up</button>}</div>
-      <div className="li"><span className={av('var(--info)')}><Icon name="bell" /></span><div className="mid"><b>Phone notifications</b>
-        <small>{push === 'on' ? 'On for this phone.' : push === 'denied' ? 'Blocked in the browser settings.' : push === 'unsupported' ? 'Not available here. On iPhone, add the app to the Home Screen first.' : 'Alerts such as low feed arrive even when the app is closed.'}</small></div>
+      <div className="li"><span className={av('var(--info)')}><Icon name="bell" /></span><div className="mid"><b>Reminders on this phone</b>
+        {/* notifications are reminders only since 3 Nov 2026: say what actually arrives, and when (14 Dec 2026) */}
+        <small>{push === 'on' ? 'On for this phone.' : push === 'denied' ? 'Blocked in the browser settings.' : push === 'unsupported' ? 'Not available here. On iPhone, add the app to the Home Screen first.'
+          : me.role === 'owner' || me.role === 'manager' ? 'The day\'s summary at 9 pm, even when the app is closed.' : 'Only when something for today is still to enter, at 7 pm.'}</small></div>
         {push !== 'unsupported' && push !== 'denied' && <button className="btn sm alt" onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}</div>
       {me.role !== 'owner' && <div className="li"><span className={av('var(--accent)')}><Icon name="list" /></span><div className="mid"><b>Forms</b>
         <small>{ui.stepped ? 'One question at a time, with a check before saving.' : 'Every question on one page.'}</small></div>

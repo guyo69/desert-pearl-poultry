@@ -324,7 +324,7 @@ function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D:
     ui.openPanel('Alerts & notifications', <>
       <div><h3 style={{ marginBottom: 8 }}>Live alerts</h3><AlertList list={myAlerts} /></div>
       <div><h3 style={{ margin: '6px 0 8px' }}>Notifications</h3><Suspense fallback={<SkelList n={2} />}><NoticeList D={D} /></Suspense></div>
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Live alerts clear on their own once fixed. Turn on phone notifications under My account to get them when the app is closed.</p></>);
+      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Live alerts clear on their own once fixed. Turn on Reminders on this phone under My account to get a note when something is still to enter.</p></>);
     if (unread.length) rpc('rpc_mark_read', { p_ids: unread.map((n) => n.id) }).then(reload).catch(() => {});
   };
   const loc = D.locations.find((l) => l.id === D.me.location_id);
