@@ -308,6 +308,14 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - `_month_book_export`, `_corrections_export`, `_farm_report_export` are copies of `rpc_month_book`, `rpc_corrections`, `rpc_farm_report` less the sign-in check; only `_report_data` is callable, by the service role. When one of those rpc_* changes, change its copy in the same migration; `supabase/tests/27_report_export.sql` fails if they differ.
 - The email: scheduled task "Desert Pearl workbook email" sends from `Desert Pearl <reports@studio.sagedesigns.co.ke>` (Resend, verified domain) with the workbook attached by URL (Resend fetches it) and a short plain report. Test week: daily at 20:00 Nairobi to the developer; production: Fridays at 20:00.
 
+## Reminders, Duolingo style (15 Dec 2026, v1.3.0)
+
+- Logic in `src/lib/nudge.ts` (tested in `tests/nudge.test.ts`), screens in `src/views/Reminders.tsx`. Per phone, in localStorage `dpv-nudge` = `{ n: times Not now, at: when }` (the old `dpv-remind-later` counts as one Not now).
+- Ask on the Saved screen (`SaveAsk`, passed from App to `UIProvider`, so `ui.tsx` does not import views). Only when one tap can turn reminders on and the back-off allows. Leaving without an answer counts as Not now.
+- Home card (`RemindersNudge`) for every role: field staff in their steps, the farm manager on Alerts, the owner on Overview. States: off, blocked (steps to allow), iPhone in Safari (add to Home Screen). Back-off 2, 7, 14, 30, 30 days; stops after the sixth Not now. Permission granted but no subscription: subscribe again quietly.
+- Set up this phone (`SetupPhone`): Home Screen install (Chrome, not Opera), allow, battery steps by maker (model from `navigator.userAgentData`), a local test reminder (`showNotification`; it shows the phone can display one, not that the server reaches it).
+- Next (server, not built yet): a test reminder sent by the server, delivery receipts from the service worker, and a reminders status per person on the owner's Staff list.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

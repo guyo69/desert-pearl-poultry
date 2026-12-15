@@ -12,7 +12,7 @@ import {
 import { Icon } from '../ui/icons';
 import { useUI } from '../ui/ui';
 import { Card, Empty, av } from '../ui/widgets';
-import { enablePush, pushStatus } from '../lib/push';
+import { RemindersNudge } from './Reminders';
 import type { Work } from '../ui/work';
 
 /** The hour of the day in Nairobi, whatever the phone's time zone. */
@@ -42,7 +42,7 @@ function Steps({ D, title, steps, aside, lead }: { D: Dashboard; title: string; 
   /** shown in Do this next instead of the first step, with how many steps it covers (the evening whole-day sheet) */ lead?: { step: Step; covers: number } }) {
   const left = steps.filter((s) => !s.done && !s.optional).length;
   const next = steps.find((s) => !s.done && !s.optional);
-  return <><NextUp next={lead?.step ?? next} left={lead ? Math.max(1, left - lead.covers + 1) : left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><RemindersOffer D={D} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
+  return <><NextUp next={lead?.step ?? next} left={lead ? Math.max(1, left - lead.covers + 1) : left} extra={steps.find((s) => !s.done && s.optional && s.go)} /><RemindersNudge D={D} /><WeekDone D={D} /><Card tip="steps" title={title} aside={aside ?? <span className={`chip ${left ? 'sev-info' : 'sev-ok'}`}>{left ? `${left} to do` : 'All done'}</span>}>
     <StepList steps={steps} next={next} />
   </Card></>;
 }
@@ -229,36 +229,6 @@ function MissedDay({ what }: { what: string[] }) {
  * a reminder only when something of theirs is still to enter: at 7 pm, just after the busiest hour for
  * entries (6 to 7 pm), and in the morning for the tank or low stock. Not now waits 14 days.
  */
-const LATER = 'dpv-remind-later';
-function RemindersOffer({ D }: { D: Dashboard }) {
-  const ui = useUI();
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let saved = false, later = 0;
-    try { saved = localStorage.getItem('dpv-saved-once') === '1'; later = Number(localStorage.getItem(LATER) || 0); } catch { /* storage blocked */ }
-    if (!saved || Date.now() - later < 14 * 86_400_000) return;
-    let live = true;
-    pushStatus().then((s) => { if (live) setShow(s === 'off'); }).catch(() => {});
-    return () => { live = false; };
-  }, [D]);
-  if (!show) return null;
-  const on = async () => {
-    setBusy(true);
-    try { await enablePush(); setShow(false); ui.toast('Reminders are on for this phone.'); }
-    catch (e) { ui.toast((e as Error).message, false); }
-    finally { setBusy(false); }
-  };
-  const later = () => { try { localStorage.setItem(LATER, String(Date.now())); } catch { /* ignore */ } setShow(false); };
-  return <section className="remind" aria-label="Reminders">
-    <span className="remind-ic" aria-hidden="true"><Icon name="bell" /></span>
-    <div className="mid"><b>Get a reminder on this phone</b>
-      <small>{D.me.role === 'store' ? 'Only when something is still to enter, such as low stock in the morning.' : 'Only when something for today is still to enter, at 7 pm.'}</small></div>
-    <div className="remind-btns"><button className="btn sm alt" disabled={busy} onClick={on}>{busy ? 'Turning on…' : 'Turn on reminders'}</button>
-      <button className="lnk quiet" onClick={later}>Not now</button></div>
-  </section>;
-}
-
 /**
  * Owner and farm manager: each field person's complete days to yesterday,
  * best first, from the same check as Days with gaps. Two people at one place

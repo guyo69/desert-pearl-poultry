@@ -1111,6 +1111,35 @@ body:has(.scrim) .appbar,body:has(.scrim) .bnav,body:has(.scrim)::before{backdro
 .remind .mid small{color:var(--muted);font-size:14px;line-height:1.4}
 .remind .remind-btns{display:flex;align-items:center;gap:12px;flex-basis:100%;padding-left:52px}
 .remind .lnk.quiet{background:none;box-shadow:none;color:var(--muted);padding:6px 4px}
+/* Reminders, Duolingo style (15 Dec 2026, v1.3.0): the ask on the Saved screen and Set up this phone */
+.ask-rem{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;max-width:420px;margin-top:14px;padding:14px 16px;border-radius:var(--r-card);background:var(--surface-2);animation:askIn .35s .25s var(--ease) both}
+.ask-rem .remind-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tint);color:var(--accent);flex:none}
+.ask-rem .remind-ic svg{width:20px;height:20px}
+.ask-rem.on .remind-ic{background:var(--accent);color:var(--on-accent)}
+.ask-rem .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ask-rem .mid b{font-size:16px}
+.ask-rem .mid small{color:var(--muted);font-size:14px;line-height:1.4}
+.ask-rem .ask-btns{display:flex;align-items:center;gap:12px;margin-top:6px}
+.ask-rem .lnk.quiet{background:none;box-shadow:none;color:var(--muted);padding:6px 4px}
+@keyframes askIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ask-rem{animation:none}}
+.remind .mid,.ask-rem .mid{align-items:flex-start}
+.lnk.setup-lnk{background:none;box-shadow:none;padding:4px 0;margin-top:2px;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.remind .remind-btns{flex-wrap:wrap}
+.setup{display:flex;flex-direction:column;gap:12px}
+.setup>p{margin:0;font-size:15px;line-height:1.45}
+.setup-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.setup-step{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:var(--r-card);background:var(--surface-2)}
+.setup-step .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.setup-step .mid b{font-size:16px}
+.setup-step .mid small{color:var(--muted);font-size:14px;line-height:1.45}
+.setup-n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:650;font-size:14px;background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--line)}
+.setup-step.done .setup-n{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.setup-n svg{width:16px;height:16px;stroke-width:2.6}
+.setup-sub{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.45}
+.setup .seg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.setup .seg::-webkit-scrollbar{display:none}
+.setup .seg button{white-space:nowrap;min-height:36px}
 .stack-s{display:flex;flex-direction:column;gap:10px}
 .wk-missed-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .wk-missed-list button{display:flex;align-items:center;gap:10px;width:100%;border:0;font:inherit;text-align:left;cursor:pointer;color:var(--fg);

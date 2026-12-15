@@ -38,6 +38,8 @@ export interface FormSpec {
 }
 /** What the saved page says (10 Dec 2026): a title such as "Count saved", a line, and anything more (the Gaps chip). */
 export interface Done { title?: string; text?: string; node?: ReactNode }
+/** The reminders ask on the Saved screen (15 Dec 2026, v1.3.0): App supplies it, so this file does not import the views. */
+export interface SaveAsk { should: () => Promise<boolean>; node: ReactNode }
 
 /** Save button feedback (10 Dec 2026): a spinner straight away, held long enough not to flicker,
  *  then a tick held long enough to be seen before the sheet moves on. */
@@ -193,7 +195,7 @@ function answers(fs: Field[], raw: V, v: V): { label: string; text: string; key:
   return out;
 }
 
-function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec: FormSpec; stepped: boolean; onSaved: () => void; onDone: (msg?: string) => void; onClose: () => void; onAgain: () => void }) {
+function FormSheet({ spec, stepped, ask, onSaved, onDone, onClose, onAgain }: { spec: FormSpec; stepped: boolean; ask?: SaveAsk; onSaved: () => void; onDone: (msg?: string) => void; onClose: () => void; onAgain: () => void }) {
   const [raw, setRaw] = useState<V>(() => initial(spec.fields));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -234,12 +236,13 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
     };
     try {
       setEntryLabel(spec.title);
+      const asking = ask ? ask.should() : Promise.resolve(false);   // checked while the save runs, so it adds no wait
       const r = await spec.onSubmit(v);
-      // the first save on this phone is when field staff are offered reminders (14 Dec 2026)
-      try { localStorage.setItem('dpv-saved-once', '1'); } catch { /* storage blocked */ }
       await tick('ok');
-      if (r && typeof r === 'object') { setDone(r); onSaved(); }
-      else if (steps) { setDone({ text: r || '' }); onSaved(); }
+      // after a save is when reminders make sense to the person, so the ask comes here (Duolingo asks after a first commitment)
+      const more = await asking ? ask?.node : null;
+      if (r && typeof r === 'object') { setDone(more ? { ...r, node: <>{r.node}{more}</> } : r); onSaved(); }
+      else if (steps || more) { setDone({ text: r || '', node: more }); onSaved(); }
       else onDone(r || 'Saved.');
     } catch (x) {
       // no connection: the entry is kept on the phone and sent later, so this counts as saved
@@ -311,7 +314,7 @@ function FormSheet({ spec, stepped, onSaved, onDone, onClose, onAgain }: { spec:
 }
 
 const MODE = 'dpv-form-mode';
-export function UIProvider({ children, afterSave, field }: { children: ReactNode; afterSave: () => void; /** field staff: step by step unless they turn it off */ field: boolean }) {
+export function UIProvider({ children, afterSave, field, ask }: { children: ReactNode; afterSave: () => void; /** field staff: step by step unless they turn it off */ field: boolean; ask?: SaveAsk }) {
   const [form, setForm] = useState<FormSpec | null>(null);
   const [mode, setMode] = useState<string | null>(() => { try { return localStorage.getItem(MODE); } catch { return null; } });
   const stepped = mode ? mode === 'steps' : field;
@@ -352,7 +355,7 @@ export function UIProvider({ children, afterSave, field }: { children: ReactNode
       {children}
       {(form || panel) && (
         <div className="scrim" ref={scrim} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-          {form && <FormSheet key={formKey} spec={form} stepped={stepped} onClose={close} onSaved={afterSave}
+          {form && <FormSheet key={formKey} spec={form} stepped={stepped} ask={ask} onClose={close} onSaved={afterSave}
             onAgain={() => setFormKey((k) => k + 1)} onDone={(m) => { close(); if (m) { afterSave(); toast(m, true); } }} />}
           {panel && (
             <div className="sheet" role="dialog" aria-label={panel.title}>

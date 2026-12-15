@@ -17,6 +17,7 @@ import { MonthBooks } from './MonthBooks';
 import { buildWeekReport } from '../lib/report';
 import { GUIDE } from '../lib/knowledge';
 import { DayRanking, MissingDays, gapSummary, useGaps } from './Journey';
+import { RemindersNudge } from './Reminders';
 import { canOpen } from '../ui/nav';
 import { accountDetail, cashDetail, eggsDetail, fundsDetail, houseDetail, layDetail, placeDetail, rowTap, salesDetail, waterDetail, type Detail } from './details';
 
@@ -34,6 +35,7 @@ export function Overview({ D, go, version }: ViewProps) {
   const open = (d: Detail) => ui.openPanel(d.title, d.body);
   return <>
     <div className="sample"><div><h2>{dlabel(D.today)}</h2><div className="muted">{D.me.role === 'owner' ? 'All five sales points' : 'Central Farm and sales points'} · {n0(hensNow(D))} hens</div></div></div>
+    {D.me.role === 'owner' && <RemindersNudge D={D} />}
     <div className="kpis" data-tip="today">
       <Kpi label="Eggs collected today" value={eggs(cT)} sub={`Yesterday ${eggs(cY)}`} onOpen={() => open(eggsDetail(D))} />
       <Kpi label="Lay rate · 7 days" value={pct(layRate(D, w1))} sub={<><Delta a={layRate(D, w1)} b={layRate(D, w0)} pts /> vs week before</>} onOpen={() => open(layDetail(D))} />
@@ -78,6 +80,7 @@ export function Alerts({ D, version, go }: ViewProps) {
   const houses = D.houses.map((h) => ({ h, q: collected(D, [D.today], h.id), hens: hensNow(D, h.id), w: waterTrend(D, h.id) }));
   return <>
     <div className="sample"><div><h2>{D.me.role === 'manager' ? `Hello, ${D.me.display_name}` : 'Alerts'}</h2><div className="muted">{dlabel(D.today)} · Central Farm · {n0(hensNow(D))} hens</div></div></div>
+    <RemindersNudge D={D} />
     <MissingDays D={D} gaps={gaps} />
     <MistakeReports D={D} version={version} />
     <ManagerChanges D={D} version={version} />

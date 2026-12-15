@@ -2,6 +2,15 @@
 
 Desert Pearl Poultry Manager releases, newest first. Versions are `MAJOR.MINOR.PATCH`, shown as `v1.1.0` (see CLAUDE.md, Versions).
 
+## v1.3.0 (15 Dec 2026)
+
+Reminders, asked for the way Duolingo asks (the app-only part of the plan in the research report "Duolingo style reminders for Desert Pearl").
+
+- The ask comes on the Saved screen, right after a person records something: Want a reminder when something is still open, with Turn on reminders and Not now. Leaving without an answer counts as Not now.
+- The reminders card on Home is for every role now (it waited for a first save, and the farm manager never saw it). Not now hides it for 2 days, then 7, 14, 30 and 30; after the sixth time it stops asking, and reminders are turned on from My account.
+- The card fits the phone: one tap to turn reminders on; the steps to allow them again when the phone has blocked them; on iPhone, add the app to the Home Screen first. A phone that allowed reminders before but lost them (new phone, cleared data) is signed up again without asking.
+- Set up this phone, from the card, the Saved screen and My account: open the app from the Home Screen (Chrome, not Opera), allow reminders, stop the phone's battery saver from blocking them (steps for Samsung, Tecno, Infinix, itel, Xiaomi and Oppo; the phone is recognised where Chrome says which it is), and show a test reminder.
+
 ## v1.2.1 (15 Dec 2026)
 
 - Error reports now carry the build as `v1.2.1-abc1234`. The `+` used before was stripped by the database, which joined version and commit into one ambiguous string (`v1.2.08a01f8c`).

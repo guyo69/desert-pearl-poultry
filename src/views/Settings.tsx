@@ -5,6 +5,7 @@ import { auth, authStatus, requestReload, rpc, staffAdmin, type AuthUser } from 
 import { dlabel, dnum, timeOf } from '../lib/format';
 import { nairobiDay } from '../lib/outbox';
 import { disablePush, enablePush, pushStatus } from '../lib/push';
+import { SetupPhone } from './Reminders';
 import type { Settings as S, StaffAdminRow, StaffLite } from '../lib/types';
 import { openingForm, staffForm } from '../forms/forms';
 import { HousesFlocks } from './Flocks';
@@ -92,7 +93,8 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
         {/* notifications are reminders only since 3 Nov 2026: say what actually arrives, and when (14 Dec 2026) */}
         <small>{push === 'on' ? 'On for this phone.' : push === 'denied' ? 'Blocked in the browser settings.' : push === 'unsupported' ? 'Not available here. On iPhone, add the app to the Home Screen first.'
           : me.role === 'owner' || me.role === 'manager' ? 'The day\'s summary at 9 pm, even when the app is closed.' : 'Only when something for today is still to enter, at 7 pm.'}</small></div>
-        {push !== 'unsupported' && push !== 'denied' && <button className="btn sm alt" onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}</div>
+        <div className="end">{push !== 'unsupported' && push !== 'denied' && <button className="btn sm alt" onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}
+          <button className="act" onClick={() => ui.openPanel('Set up this phone', <SetupPhone role={me.role} />)}>Set up this phone</button></div></div>
       {me.role !== 'owner' && <div className="li"><span className={av('var(--accent)')}><Icon name="list" /></span><div className="mid"><b>Forms</b>
         <small>{ui.stepped ? 'One question at a time, with a check before saving.' : 'Every question on one page.'}</small></div>
         <button className="btn sm alt" onClick={() => { ui.setStepped(!ui.stepped); ui.toast(ui.stepped ? 'Forms now show every question on one page.' : 'Forms now ask one question at a time.'); }}>{ui.stepped ? 'All on one page' : 'One at a time'}</button></div>}

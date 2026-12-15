@@ -10,6 +10,7 @@ import { alertsFor, isVan } from './lib/metrics';
 import type { Dashboard, Role } from './lib/types';
 import { Icon } from './ui/icons';
 import { UIProvider, useUI } from './ui/ui';
+import { ReminderAsk, shouldAskAfterSave } from './views/Reminders';
 import { AlertList, AppSkeleton, Card, SkelList } from './ui/widgets';
 import { ScreenGuard } from './ui/ScreenGuard';
 import { Dial, type Job } from './ui/Dial';
@@ -263,7 +264,7 @@ function Signed({ user, signOut }: { user: AuthUser; signOut: (everywhere?: bool
   const out = (everywhere = false) => { setD(null); signOut(everywhere); };
   if (!D && !err) return <AppSkeleton />;
   if (!D) return <div className="center">{err ? <div className="card" style={{ maxWidth: 440 }}><h3>Cannot load the farm data</h3><p className="muted">{err}</p><div className="row-btns"><button className="btn" onClick={reload}>Try again</button><button className="btn alt" onClick={() => out()}>Sign out</button></div></div> : null}</div>;
-  return <UIProvider afterSave={reload} field={D.me.role !== 'owner' && D.me.role !== 'manager'}><Shell D={D} version={version} err={err} signOut={out} reload={reload} stale={stale} user={field ? user.id : null} passkeys={user.passkeys} /></UIProvider>;
+  return <UIProvider afterSave={reload} field={D.me.role !== 'owner' && D.me.role !== 'manager'} ask={{ should: shouldAskAfterSave, node: <ReminderAsk role={D.me.role} /> }}><Shell D={D} version={version} err={err} signOut={out} reload={reload} stale={stale} user={field ? user.id : null} passkeys={user.passkeys} /></UIProvider>;
 }
 
 function Shell({ D, version, err, signOut, reload, stale, user, passkeys }: { D: Dashboard; version: number; err: string; signOut: (everywhere?: boolean) => void; reload: () => void; stale: number | null; user: string | null; /** devices with fingerprint sign-in; absent when the server does not offer it */ passkeys?: number }) {
