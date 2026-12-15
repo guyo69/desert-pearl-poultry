@@ -1,7 +1,7 @@
 {
   "name": "desert-pearl-poultry",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "Poultry farm management app for Desert Pearl Ventures (Tuala Farm Fresh Eggs)",
   "scripts": {

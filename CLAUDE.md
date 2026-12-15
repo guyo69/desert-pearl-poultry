@@ -295,7 +295,7 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 
 ## Versions (from 14 Dec 2026)
 
-- Releases are numbered `MAJOR.MINOR.PATCH` and shown as `v1.1.0`. The number lives in `package.json` `version`; `vite.config.ts` puts it in the app as `__APP_RELEASE__` (`v1.1.0`, at the foot of the menu) and `__APP_VERSION__` (`v1.1.0+ab12cd3`, the release and the commit Vercel built, sent with problem notes in `client_errors.app`).
+- Releases are numbered `MAJOR.MINOR.PATCH` and shown as `v1.1.0`. The number lives in `package.json` `version`; `vite.config.ts` puts it in the app as `__APP_RELEASE__` (`v1.1.0`, at the foot of the menu) and `__APP_VERSION__` (`v1.1.0-ab12cd3`, the release and the commit Vercel built, sent with problem notes in `client_errors.app`; a dash, because the database keeps only letters, digits, dot, dash and underscore).
 - PATCH (`v1.1.1`): fixes and small changes people barely notice. MINOR (`v1.2.0`): something new people will see or use. MAJOR (`v2.0.0`): a change in how staff work that needs retraining, or one that older phones or data cannot follow.
 - Every push to `main` is a release: bump `package.json` (`npm version patch|minor|major --no-git-tag-version`), add a section at the top of `CHANGELOG.md` in plain words, commit "Release vX.Y.Z", and tag that commit with an annotated tag `vX.Y.Z`. Several commits can go in one release.
 - Bundles for the owner to push are named after the release (`dpp-v1.1.1.bundle`) and carry the tag; the push command sends the branch and the tag:

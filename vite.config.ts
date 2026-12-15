@@ -38,7 +38,7 @@ function devGateway(): Plugin {
 export default defineConfig({
   // the release people see (v1.1.0), and the same with the commit Vercel built for problem notes (v1.1.0+ab12cd3)
   define: { __APP_RELEASE__: JSON.stringify(`v${RELEASE}`),
-    __APP_VERSION__: JSON.stringify(`v${RELEASE}+${(process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)}`) },
+    __APP_VERSION__: JSON.stringify(`v${RELEASE}-${(process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)}`) },
   plugins: [
     react(),
     devGateway(),

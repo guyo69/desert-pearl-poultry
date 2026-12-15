@@ -2,6 +2,10 @@
 
 Desert Pearl Poultry Manager releases, newest first. Versions are `MAJOR.MINOR.PATCH`, shown as `v1.1.0` (see CLAUDE.md, Versions).
 
+## v1.2.1 (15 Dec 2026)
+
+- Error reports now carry the build as `v1.2.1-abc1234`. The `+` used before was stripped by the database, which joined version and commit into one ambiguous string (`v1.2.08a01f8c`).
+
 ## v1.2.0 (14 Dec 2026)
 
 - The monthly workbook by email: a link signed by the database (`report_link`, good for a few hours) opens `/api/report`, which builds the same workbook as the in-app download from the server's copy of its figures (`report-data` edge function, migration 39). A scheduled task emails it with a short report: daily at 20:00 Nairobi for a test week, then Fridays at 20:00.
