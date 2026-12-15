@@ -2,6 +2,16 @@
 
 Desert Pearl Poultry Manager releases, newest first. Versions are `MAJOR.MINOR.PATCH`, shown as `v1.1.0` (see CLAUDE.md, Versions).
 
+## v1.4.0 (15 Dec 2026)
+
+Reminders that arrive (the server part of the reminders plan; migration 40, push-notify version 5, staff-admin version 10).
+
+- Every reminder carries a one-time code. When it reaches the phone, the phone reports the code back, signed in or not, so the farm system knows which reminders arrived.
+- Each phone tells the farm system, once a day, whether reminders are on, off, blocked, or need the Home Screen.
+- When the last three reminders sent to a phone did not arrive, its Home card says so (Reminders are not reaching this phone) and opens Set up this phone.
+- The owner's and farm manager's Staff list shows each person's reminders: on (with the last one that arrived), off, blocked, needs the Home Screen, or not arriving, with a line saying how many people reminders reach.
+- Set up this phone has no test step: three checks (two on iPhone).
+
 ## v1.3.0 (15 Dec 2026)
 
 Reminders, asked for the way Duolingo asks (the app-only part of the plan in the research report "Duolingo style reminders for Desert Pearl").

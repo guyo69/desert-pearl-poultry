@@ -15,6 +15,7 @@
 import { TEMP_PASSWORD, adminClient, caller, clientIp, clientUa, derivedPassword, fromGateway, json, readJson, str } from '../_shared/util.ts';
 import { ROLES, USERNAME, createStaff, emailOf } from '../_shared/staff.ts';
 import { downloadUrl, listBackups, runBackup } from '../_shared/backup.ts';
+import { reminderStatus, type Phone, type Send } from '../_shared/reminders.ts';
 
 function checkShape(role: unknown, location_id: unknown): string | null {
   if (typeof role !== 'string' || !ROLES.includes(role)) return 'Choose a role.';
@@ -45,11 +46,19 @@ Deno.serve(async (req) => {
     if (g && !g.allowed) return json({ error: 'Too many requests. Wait a few minutes.' }, 429);
 
     if (action === 'list') {
-      const [{ data: staff, error }, { data: factors }, { data: counters }] = await Promise.all([
+      const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+      const [{ data: staff, error }, { data: factors }, { data: counters }, { data: subs }, { data: phones }, { data: sends }] = await Promise.all([
         db.from('staff').select('id, username, display_name, role, location_id, active, must_change_password, temp_expires_at, password_changed_at, created_at, email, digest_enabled, digest_opted_out_at').order('created_at'),
         db.from('mfa_factors').select('staff_id, confirmed_at'),
         db.from('auth_counters').select('key, locked_until').gt('locked_until', new Date().toISOString()),
+        // reminders (v1.4.0): only ids, states and times leave the database, never a subscription's keys
+        db.from('push_subscriptions').select('id, staff_id'),
+        db.from('push_phones').select('staff_id, phone, state, subscription_id, first_seen, seen_at'),
+        db.from('push_sends').select('staff_id, subscription_id, sent_at, accepted, received_at').gte('sent_at', since),
       ]);
+      const now = Date.now();
+      const reminders = (id: string) => reminderStatus((subs ?? []).filter((x) => x.staff_id === id),
+        (phones ?? []).filter((x) => x.staff_id === id) as Phone[], (sends ?? []).filter((x) => x.staff_id === id) as Send[], now);
       if (error) throw error;
       const locked = (s: { id: string; username: string }) =>
         (counters ?? []).filter((c) => c.key === `sub:login:${s.username}` || c.key.startsWith('sub:') && c.key.endsWith(`:${s.id}`))
@@ -57,6 +66,7 @@ Deno.serve(async (req) => {
       return json({ staff: (staff ?? []).filter((s) => isOwner || s.role !== 'owner').map((s) => ({
         ...s, mfa_enabled: (factors ?? []).some((f) => f.staff_id === s.id && f.confirmed_at),
         mfa_required: false, locked_until: locked(s),   // two-step is optional for every role
+        reminders: reminders(s.id),
       })) });
     }
 

@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Dashboard, Role } from '../lib/types';
-import { enablePush, pushStatus } from '../lib/push';
+import { enablePush, pushEndpoint, pushStatus } from '../lib/push';
+import { rpc } from '../lib/api';
+import { deviceOf } from '../lib/telemetry';
 import {
-  BRANDS, NUDGE_KEY, askAfterSave, batterySteps, brandOf, dismissed, isIos, isOpera, nudgeKind, readNudge, unblockSteps,
+  BRANDS, NUDGE_KEY, askAfterSave, batterySteps, brandOf, checkKind, dismissed, isIos, isOpera, nudgeKind, phoneState, readNudge, unblockSteps,
   type Brand, type NudgeKind, type PushState,
 } from '../lib/nudge';
 import { Icon } from '../ui/icons';
@@ -22,6 +24,27 @@ const store = {
 const nudge = () => readNudge(store.get);
 const notNow = () => store.set(NUDGE_KEY, JSON.stringify(dismissed(nudge(), Date.now())));
 const granted = () => { try { return Notification.permission === 'granted'; } catch { return false; } };
+
+const PHONE = 'dpv-phone', REPORTED = 'dpv-phone-day';
+const phoneId = () => {
+  let id = store.get(PHONE);
+  if (!id || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) { id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.set(PHONE, id); }
+  return id;
+};
+/**
+ * Tells the farm system how reminders stand on this phone, once a day (v1.4.0),
+ * and learns whether reminders sent to it have stopped arriving.
+ */
+async function report(s: PushState, day: string): Promise<boolean> {
+  try {
+    const last = JSON.parse(store.get(REPORTED) || 'null') as { day: string; state: string; not_reaching: boolean } | null;
+    const state = phoneState(s, ios(), standalone());
+    if (last && last.day === day && last.state === state) return last.not_reaching;
+    const r = await rpc<{ not_reaching: boolean }>('rpc_push_state', { p_phone: phoneId(), p_state: state, p_device: deviceOf(navigator.userAgent), p_endpoint: state === 'on' ? await pushEndpoint() : null });
+    store.set(REPORTED, JSON.stringify({ day, state, not_reaching: !!r?.not_reaching }));
+    return !!r?.not_reaching;
+  } catch { return false; }
+}
 
 /** What reminders this person gets, in the same words as My account. */
 export function reminderWhat(role: Role) {
@@ -58,8 +81,11 @@ export function RemindersNudge({ D }: { D: Dashboard }) {
     let live = true;
     pushStatus().then(async (s) => {
       // allowed before but no longer subscribed (new phone, cleared data): subscribe again without asking
-      if (s === 'off' && granted()) { try { await enablePush(); return; } catch { /* show the card instead */ } }
-      if (live) setKind(nudgeKind(s, Date.now(), nudge(), ios(), standalone()));
+      if (s === 'off' && granted()) { try { await enablePush(); s = 'on'; } catch { /* show the card instead */ } }
+      // once reminders are on, the asking starts again from the beginning if they ever stop arriving
+      if (s === 'on' && nudge().n > 0 && !store.get('dpv-nudge-on')) { store.set(NUDGE_KEY, JSON.stringify({ n: 0, at: 0 })); store.set('dpv-nudge-on', '1'); }
+      const notReaching = await report(s, D.today);
+      if (live) setKind(s === 'on' ? checkKind(notReaching, Date.now(), nudge()) : nudgeKind(s, Date.now(), nudge(), ios(), standalone()));
     }).catch(() => {});
     return () => { live = false; };
   }, [D]);
@@ -76,16 +102,19 @@ export function RemindersNudge({ D }: { D: Dashboard }) {
   };
   const setup = () => ui.openPanel('Set up this phone', <SetupPhone role={D.me.role} />);
 
-  const title = kind === 'off' ? 'Get reminders on this phone' : kind === 'blocked' ? 'Reminders are blocked on this phone' : 'Add the app to your Home Screen for reminders';
+  const title = kind === 'off' ? 'Get reminders on this phone' : kind === 'blocked' ? 'Reminders are blocked on this phone'
+    : kind === 'check' ? 'Reminders are not reaching this phone' : 'Add the app to your Home Screen for reminders';
   const body = kind === 'off' ? <>{reminderWhat(D.me.role)} {why(D.me.role, nudge().n)}</>
     : kind === 'blocked' ? <>{unblockSteps(ios(), standalone())} Then come back and tap Check again.</>
+    : kind === 'check' ? <>The last three reminders did not arrive. The phone is probably stopping them to save battery. Setting up this phone takes two minutes.</>
     : <>On iPhone, reminders only work from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open the app from there.</>;
   return <section className="remind" aria-label="Reminders">
     <span className="remind-ic" aria-hidden="true"><Icon name="bell" /></span>
     <div className="mid"><b>{title}</b><small>{body}</small>
-      <button className="lnk setup-lnk" onClick={setup}>How to set up this phone</button></div>
+      {kind !== 'check' && <button className="lnk setup-lnk" onClick={setup}>How to set up this phone</button>}</div>
     <div className="remind-btns">
-      {kind !== 'install' && <button className="btn sm alt" disabled={busy} onClick={tap}>{busy ? 'Turning on…' : kind === 'off' ? 'Turn on reminders' : 'Check again'}</button>}
+      {kind === 'check' ? <button className="btn sm alt" onClick={setup}>Set up this phone</button>
+        : kind !== 'install' && <button className="btn sm alt" disabled={busy} onClick={tap}>{busy ? 'Turning on…' : kind === 'off' ? 'Turn on reminders' : 'Check again'}</button>}
       <button className="lnk quiet" onClick={later}>Not now</button></div>
   </section>;
 }
@@ -133,7 +162,7 @@ export function ReminderAsk({ role }: { role: Role }) {
   </div>;
 }
 
-type Check = 'done' | 'todo' | 'skip';
+type Check = 'done' | 'todo';
 function Step({ n, check, title, children }: { n: number; check: Check; title: string; children?: ReactNode }) {
   return <li className={`setup-step ${check}`}>
     <span className="setup-n" aria-hidden="true">{check === 'done' ? <Icon name="check" /> : n}</span>
@@ -142,8 +171,8 @@ function Step({ n, check, title, children }: { n: number; check: Check; title: s
 }
 
 /**
- * Set up this phone: the four checks the reminders research found matter most
- * on the phones staff use (install from Chrome, allow, battery, a test).
+ * Set up this phone: the checks the reminders research found matter most on
+ * the phones staff use (install from Chrome, allow, battery).
  */
 export function SetupPhone({ role }: { role: Role }) {
   const ui = useUI();
@@ -165,18 +194,10 @@ export function SetupPhone({ role }: { role: Role }) {
     finally { setBusy(false); }
   };
   const doneBattery = () => { const v = !battery; setBattery(v); store.set('dpv-setup-battery', v ? '1' : '0'); };
-  const test = async () => {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification('Test reminder', { body: 'If you can see this, reminders show on this phone.', icon: '/icon-192.png', badge: '/badge-72.png', tag: 'dpv-test' });
-      ui.toast('A test reminder was sent to this phone. If it did not show, check that notifications for Chrome are allowed in Settings.');
-    } catch { ui.toast('This phone did not show the test. Check step 2.', false); }
-  };
-
   const installCheck: Check = home ? 'done' : 'todo';
   const pushCheck: Check = push === 'on' ? 'done' : 'todo';
   return <div className="setup">
-    <p className="muted">Four checks, about two minutes. Reminders work best when the app is on the Home Screen and the phone is allowed to wake it.</p>
+    <p className="muted">{iPhone ? 'Two' : 'Three'} checks, about two minutes. Reminders work best when the app is on the Home Screen and the phone is allowed to wake it.</p>
     <ol className="setup-list">
       <Step n={1} check={installCheck} title="Open the app from the Home Screen">
         {home ? <small>Done. You opened Desert Pearl from the Home Screen.</small>
@@ -195,10 +216,6 @@ export function SetupPhone({ role }: { role: Role }) {
         {brand && <ol className="setup-sub">{batterySteps(brand).map((t) => <li key={t}>{t}</li>)}</ol>}
         <button type="button" className="btn sm alt" aria-pressed={battery} onClick={doneBattery}>{battery ? <><Icon name="check" />Done</> : 'I have done this'}</button>
       </Step>}
-      <Step n={iPhone ? 3 : 4} check="skip" title="Show a test reminder">
-        <small>You should see it at the top of the screen, like any other notification.</small>
-        <button type="button" className="btn sm alt" disabled={push !== 'on'} onClick={test}>Show a test reminder</button>
-      </Step>
     </ol>
     <p className="muted small">You can turn reminders on or off at any time in My account.</p>
   </div>;

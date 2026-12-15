@@ -138,6 +138,20 @@ export default async function handler(req: Request): Promise<Response> {
   const body = await readBody(req);
   if (!body) return reply(413, { error: 'Request too large or not JSON.' });
 
+  // ------------------------------------------------------------------ a phone says a reminder arrived (v1.4.0)
+  // No session: the phone may be signed out by then. The one-time code in the push is the proof;
+  // push-notify checks it and answers the same either way. Only a well-formed receipt is passed on.
+  if (route === 'push-receipt') {
+    const rc = body.receipt as { sid?: unknown; tok?: unknown } | undefined;
+    if (!rc || typeof rc.sid !== 'number' || !Number.isSafeInteger(rc.sid) || typeof rc.tok !== 'string' || !/^[0-9a-f]{32}$/.test(rc.tok)) return reply(400, { error: 'Bad receipt.' });
+    const r = await fetch(`${e.url}/functions/v1/push-notify`, {
+      method: 'POST',
+      headers: { apikey: e.anon, Authorization: `Bearer ${e.anon}`, 'Content-Type': 'application/json', 'x-dpv-gateway': e.secret },
+      body: JSON.stringify({ receipt: { sid: rc.sid, tok: rc.tok } }),
+    });
+    return reply(r.ok ? 200 : 502, { ok: r.ok });
+  }
+
   // ------------------------------------------------------------------ sign-in and account security
   if (route.startsWith('auth/')) {
     const action = route.slice(5);

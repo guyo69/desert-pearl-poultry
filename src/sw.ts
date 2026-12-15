@@ -2,6 +2,7 @@
 // Service worker: offline app shell + phone notifications.
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { sendReceipt } from './lib/receipt';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<{ url: string; revision: string | null }> };
 
@@ -13,12 +14,15 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { deny
 self.addEventListener('message', (e) => { if (e.data?.type === 'SKIP_WAITING') self.skipWaiting(); });
 
 self.addEventListener('push', (event) => {
-  let p: { title?: string; body?: string; tag?: string; sev?: string; url?: string } = {};
+  let p: { title?: string; body?: string; tag?: string; sev?: string; url?: string; sid?: number; tok?: string } = {};
   try { p = event.data?.json() ?? {}; } catch { p = { title: event.data?.text() }; }
-  event.waitUntil(self.registration.showNotification(p.title ?? 'Desert Pearl', {
-    body: p.body ?? '', tag: p.tag, icon: '/icon-192.png', badge: '/badge-72.png',
-    data: { url: p.url ?? '/' }, requireInteraction: p.sev === 'red',
-  }));
+  event.waitUntil((async () => {
+    await self.registration.showNotification(p.title ?? 'Desert Pearl', {
+      body: p.body ?? '', tag: p.tag, icon: '/icon-192.png', badge: '/badge-72.png',
+      data: { url: p.url ?? '/' }, requireInteraction: p.sev === 'red',
+    });
+    await sendReceipt(p.sid, p.tok);
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

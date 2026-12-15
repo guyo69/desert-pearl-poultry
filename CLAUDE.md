@@ -313,8 +313,15 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - Logic in `src/lib/nudge.ts` (tested in `tests/nudge.test.ts`), screens in `src/views/Reminders.tsx`. Per phone, in localStorage `dpv-nudge` = `{ n: times Not now, at: when }` (the old `dpv-remind-later` counts as one Not now).
 - Ask on the Saved screen (`SaveAsk`, passed from App to `UIProvider`, so `ui.tsx` does not import views). Only when one tap can turn reminders on and the back-off allows. Leaving without an answer counts as Not now.
 - Home card (`RemindersNudge`) for every role: field staff in their steps, the farm manager on Alerts, the owner on Overview. States: off, blocked (steps to allow), iPhone in Safari (add to Home Screen). Back-off 2, 7, 14, 30, 30 days; stops after the sixth Not now. Permission granted but no subscription: subscribe again quietly.
-- Set up this phone (`SetupPhone`): Home Screen install (Chrome, not Opera), allow, battery steps by maker (model from `navigator.userAgentData`), a local test reminder (`showNotification`; it shows the phone can display one, not that the server reaches it).
-- Next (server, not built yet): a test reminder sent by the server, delivery receipts from the service worker, and a reminders status per person on the owner's Staff list.
+- Set up this phone (`SetupPhone`): Home Screen install (Chrome, not Opera), allow, battery steps by maker (model from `navigator.userAgentData`). No test reminder in the app: the client asked that testing stays out of what staff see (15 Dec 2026).
+
+## Reminders that arrive (15 Dec 2026, v1.4.0, migration 40)
+
+- `push_sends`: one row per reminder per phone, with the sha256 of a one-time code (`_shared/reminders.ts` `newCode`). push-notify records the row first and puts `{ sid, tok }` in the push; then `accepted` and `status_code`.
+- The service worker (`src/lib/receipt.ts`) posts `{ receipt: { sid, tok } }` to the gateway route `push-receipt` (no session, no cookies), which passes only a well-formed receipt to push-notify with the gateway secret. push-notify sets `received_at` when the hash matches, within 2 days, once.
+- `push_phones` via `rpc_push_state(phone, state, device, endpoint)`: each phone (random id in localStorage `dpv-phone`) reports once a day from Home. The answer says `not_reaching` (`_push_not_reaching`: the last three accepted sends to that subscription, each older than 15 minutes and sent after the phone first reported, none received); the Home card then shows the check state.
+- Staff list: staff-admin `list` adds `reminders: { status, last_received }` (`reminderStatus`, same rule in TS).
+- Tested: `supabase/tests/28_push_receipts.sql`, `supabase/functions/tests/reminders_test.ts`, `tests/gateway.test.ts`, `tests/receipt.test.ts`, and a Playwright run that delivers a push to the real service worker (CDP `ServiceWorker.deliverPushMessage`, Chromium with `channel: 'chromium'`; headless shell has no notifications).
 
 ## Open items
 

@@ -4,8 +4,9 @@
 // It stops for good once reminders are on. Everything here is per phone.
 
 export type PushState = 'unsupported' | 'denied' | 'on' | 'off';
-/** off: one tap turns reminders on. blocked: the phone refused them, show how to allow. install: iPhone in Safari, add to Home Screen first. */
-export type NudgeKind = 'off' | 'blocked' | 'install';
+/** off: one tap turns reminders on. blocked: the phone refused them, show how to allow. install: iPhone in Safari, add to Home Screen first.
+ *  check: reminders are on but the last three did not arrive (v1.4.0). */
+export type NudgeKind = 'off' | 'blocked' | 'install' | 'check';
 export interface NudgeState { n: number; at: number }
 
 export const NUDGE_KEY = 'dpv-nudge';
@@ -25,6 +26,18 @@ export function nudgeKind(state: PushState, now: number, s: NudgeState, ios: boo
   if (state === 'unsupported' && ios && !standalone) return 'install';
   return null;
 }
+
+/** Reminders are on but not arriving: the same back-off decides when to say so. */
+export function checkKind(notReaching: boolean, now: number, s: NudgeState): NudgeKind | null {
+  if (!notReaching || s.n >= MAX_ASKS) return null;
+  if (s.n > 0 && now - s.at < gapDays(s.n) * DAY) return null;
+  return 'check';
+}
+
+/** What the phone tells the farm system about reminders on it (v1.4.0). */
+export type PhoneState = 'on' | 'off' | 'blocked' | 'install' | 'unsupported';
+export const phoneState = (state: PushState, ios: boolean, standalone: boolean): PhoneState =>
+  state === 'denied' ? 'blocked' : state === 'unsupported' && ios && !standalone ? 'install' : state;
 
 /** The ask after a save is only for a phone that can turn reminders on with one tap. */
 export const askAfterSave = (state: PushState, now: number, s: NudgeState) => nudgeKind(state, now, s, false, false) === 'off';

@@ -198,3 +198,30 @@ describe('the email opt-out link is gone (digest repealed 3 Nov 2026)', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('reminder receipts (v1.4.0)', () => {
+  const tok = 'a'.repeat(32);
+  it('passes a well-formed receipt to push-notify with the gateway secret, without a session', async () => {
+    upstream = () => ok({ ok: true });
+    const r = await handler(req('push-receipt', { receipt: { sid: 42, tok, extra: 'dropped' } }));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://proj.supabase.co/functions/v1/push-notify');
+    expect(hdr(calls[0], 'x-dpv-gateway')).toBe('gw-secret');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ receipt: { sid: 42, tok } });
+    expect(setCookies(r)).toHaveLength(0);
+  });
+  it('refuses a malformed receipt without calling Supabase', async () => {
+    for (const receipt of [undefined, { sid: '42', tok }, { sid: 42, tok: 'short' }, { sid: 1.5, tok }, { sid: 42, tok: 'Z'.repeat(32) }]) {
+      const r = await handler(req('push-receipt', { receipt }));
+      expect(r.status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+  });
+  it('keeps the same CSRF checks as every other route', async () => {
+    const r = await handler(req('push-receipt', { receipt: { sid: 1, tok } }, { origin: 'https://evil.example' }));
+    expect(r.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+});

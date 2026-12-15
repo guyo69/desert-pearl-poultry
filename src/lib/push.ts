@@ -17,6 +17,13 @@ export async function pushStatus(): Promise<'unsupported' | 'denied' | 'on' | 'o
   return sub ? 'on' : 'off';
 }
 
+/** This phone's subscription address, when reminders are on (v1.4.0). */
+export async function pushEndpoint(): Promise<string | null> {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+}
+
 export async function enablePush() {
   if (!pushSupported()) throw new Error('This phone or browser cannot receive notifications. On iPhone, first add the app to the Home Screen.');
   const perm = await Notification.requestPermission();

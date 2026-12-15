@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ASKS, askAfterSave, batterySteps, brandOf, dismissed, gapDays, isIos, isOpera, nudgeKind, readNudge, unblockSteps } from '../src/lib/nudge';
+import { MAX_ASKS, askAfterSave, checkKind, phoneState, batterySteps, brandOf, dismissed, gapDays, isIos, isOpera, nudgeKind, readNudge, unblockSteps } from '../src/lib/nudge';
 
 const DAY = 86_400_000, now = Date.UTC(2026, 11, 15, 16);
 const fresh = { n: 0, at: 0 };
@@ -68,5 +68,19 @@ describe('reminders nudge, Duolingo style', () => {
     const all = [unblockSteps(true, true), unblockSteps(false, true), unblockSteps(false, false),
       ...(['samsung', 'tecno', 'infinix', 'itel', 'xiaomi', 'oppo', 'other'] as const).flatMap(batterySteps)];
     for (const t of all) expect(t).not.toMatch(/—|!|n\/a/);
+  });
+  it('says so when reminders are on but not arriving, with the same back-off', () => {
+    expect(checkKind(true, now, fresh)).toBe('check');
+    expect(checkKind(false, now, fresh)).toBeNull();
+    expect(checkKind(true, now + DAY, dismissed(fresh, now))).toBeNull();
+    expect(checkKind(true, now + 2 * DAY, dismissed(fresh, now))).toBe('check');
+    expect(checkKind(true, now, { n: 6, at: 0 })).toBeNull();
+  });
+  it('tells the farm system how reminders stand on the phone', () => {
+    expect(phoneState('on', false, true)).toBe('on');
+    expect(phoneState('off', false, false)).toBe('off');
+    expect(phoneState('denied', true, true)).toBe('blocked');
+    expect(phoneState('unsupported', true, false)).toBe('install');
+    expect(phoneState('unsupported', false, false)).toBe('unsupported');
   });
 });

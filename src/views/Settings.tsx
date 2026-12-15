@@ -104,6 +104,23 @@ export function Account({ D, signOut }: { D: ViewProps['D']; signOut: (everywher
     </div></Card></>;
 }
 
+/** Reminders on a person's phones (v1.4.0): from what each phone reports and whether reminders sent to it arrive. */
+const REM: Record<NonNullable<StaffAdminRow['reminders']>['status'], [string, string]> = {
+  on: ['Reminders on', 'sev-ok'], off: ['Reminders off', ''], blocked: ['Reminders blocked', 'sev-amber'],
+  install: ['Needs Home Screen', 'sev-amber'], not_reaching: ['Reminders not arriving', 'sev-red'],
+};
+function ReminderChip({ r }: { r: NonNullable<StaffAdminRow['reminders']> }) {
+  const [label, tone] = REM[r.status];
+  const last = r.status === 'on' && r.last_received ? ` · last ${dlabel(r.last_received.slice(0, 10))}` : '';
+  return <span className={`chip ${tone}`}>{label}{last}</span>;
+}
+function remindersLine(rows: StaffAdminRow[]) {
+  const live = rows.filter((s) => s.active && s.reminders);
+  const on = live.filter((s) => s.reminders!.status === 'on').length;
+  const stuck = live.filter((s) => s.reminders!.status === 'not_reaching' || s.reminders!.status === 'blocked' || s.reminders!.status === 'install').length;
+  return `Reminders reach ${on} of ${live.length} people.${stuck ? ` ${stuck} ${stuck === 1 ? 'needs' : 'need'} help on the phone: open Set up this phone with them.` : ''} Each person turns reminders on from the card on their Home screen.`;
+}
+
 function Staff({ D }: ViewProps) {
   const ui = useUI();
   const [rows, setRows] = useState<StaffAdminRow[] | null>(null);
@@ -137,10 +154,12 @@ function Staff({ D }: ViewProps) {
           <div className="chips">
             {locked && <span className="chip sev-red">Locked</span>}
             {s.must_change_password && <span className={`chip ${tempOver ? 'sev-red' : 'sev-amber'}`}>{tempOver ? 'Temporary password expired' : 'Temporary password'}</span>}
+            {s.reminders && s.active && <ReminderChip r={s.reminders} />}
             {s.mfa_enabled ? <span className="chip sev-ok">Two-step on</span> : <span className={`chip ${s.mfa_required ? 'sev-red' : ''}`}>{s.mfa_required ? 'Two-step not set up' : 'Two-step off'}</span>}
           </div></div>
         <div className="end"><button className="act" onClick={() => manage(s)}>Manage</button></div></div>; })}</div>}
-    <p className="muted small" style={{ marginTop: 10 }}>Five failed sign-ins lock an account for 15 minutes, longer each time it happens again. Two-step sign-in is optional, but recommended for the owner and farm manager.</p></Card>;
+    <p className="muted small" style={{ marginTop: 10 }}>Five failed sign-ins lock an account for 15 minutes, longer each time it happens again. Two-step sign-in is optional, but recommended for the owner and farm manager.</p>
+    {rows?.some((s) => s.reminders) && <p className="muted small" style={{ marginTop: 6 }}>{remindersLine(rows)}</p>}</Card>;
 }
 
 const FIELDS: [keyof S, string, string][] = [
