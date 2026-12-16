@@ -158,7 +158,7 @@ export function catalog(D: Dashboard, tabs: TabLite[]): Entry[] {
   }
   if (farm || who === 'store') {
     const f = feedInfo(D);
-    push({ key: 'q:feed', group: 'Answer', title: `${n0(f.stockBags)} bags of feed left`, sub: `About ${n0(f.cover)} days at ${n0(f.dailyBags)} bags a day`, crumb: 'Feed › Feed in store', icon: 'sack', terms: 'feed left store bags stock days remaining', boost: 1, go: { kind: 'go', tab: 'feed', section: 'Feed in store' } });
+    push({ key: 'q:feed', group: 'Answer', title: f.needsCount ? 'Feed store needs a count' : `${n0(f.stockBags)} bags of feed left`, sub: f.needsCount ? 'Count the store so the buffer starts from what is there' : `About ${n0(f.cover)} days at ${n0(f.dailyBags)} bags a day`, crumb: 'Feed › Feed in store', icon: 'sack', terms: 'feed left store bags stock days remaining', boost: 1, go: { kind: 'go', tab: 'feed', section: 'Feed in store' } });
   }
   if (mgmt || who === 'store') {
     const m = millInfo(D);

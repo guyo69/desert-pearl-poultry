@@ -2,6 +2,10 @@
 
 Desert Pearl Poultry Manager releases, newest first. Versions are `MAJOR.MINOR.PATCH`, shown as `v1.1.0` (see CLAUDE.md, Versions).
 
+## v1.4.1 (16 Dec 2026)
+
+- The feed buffer stops at 0% and 0 bags: a store cannot hold less than nothing. When the book has gone below zero (feed given out with no starting count or delivery recorded), the Feed card says Needs a count, shows how many bags were given out with nothing on the book, and asks for a store count instead of an order figure or days left. The same goes for the feed alert, the weekly report, search, the feed chart and the store forms. The store count still compares with the true book.
+
 ## v1.4.0 (15 Dec 2026)
 
 Reminders that arrive (the server part of the reminders plan; migration 40, push-notify version 5, staff-admin version 10).

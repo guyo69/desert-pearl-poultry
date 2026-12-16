@@ -105,17 +105,29 @@ export function feedUsed(D: Dashboard, days: string[]) {
   const set = new Set(days);
   return -sum(D.feed_daily.filter((r) => r.kind === 'use' && set.has(r.d)), (r) => r.kg);
 }
+/**
+ * The feed buffer. A store cannot hold less than nothing, so the buffer stops at
+ * 0 bags and 0% (16 Dec 2026). When the book has gone below zero, more feed was
+ * given out than was ever recorded coming in (no starting count, deliveries not
+ * entered): `gapBags` says by how much, `needsCount` is true, and no order figure
+ * or days left are given until the store is counted. `book` keeps the true book
+ * figure, which the store count compares with.
+ */
 export function feedInfo(D: Dashboard) {
-  const s = D.settings, stock = D.feed_stock, target = s.feed_buffer_kg, level = stock / target, b = band(level);
+  const s = D.settings, book = D.feed_stock, stock = Math.max(0, book), target = s.feed_buffer_kg, level = stock / target, b = band(level);
+  const gap = Math.max(0, -book), needsCount = gap > 0;
   const last7 = range(addDays(D.today, -7), addDays(D.today, -1));
   const used7 = feedUsed(D, last7);
   const daily = used7 > 0 ? used7 / 7 : target / 7;
-  const cover = stock / daily;
-  const shortKg = Math.max(0, target - stock), bags = Math.ceil(shortKg / s.bag_kg);
+  const cover = needsCount ? NaN : stock / daily;
+  const shortKg = Math.max(0, target - stock), bags = needsCount ? 0 : Math.ceil(shortKg / s.bag_kg);
   const toNone = Math.max(0, (stock - 0.25 * target) / daily);
-  return { stock, target, level, band: b, daily, cover, shortKg, bags, noneDate: addDays(D.today, Math.floor(toNone)), usedToday: feedUsed(D, [D.today]), estimated: used7 <= 0,
+  return { stock, book, gap, gapBags: gap / s.bag_kg, needsCount, target, level, band: b, daily, cover, shortKg, bags, noneDate: addDays(D.today, Math.floor(toNone)), usedToday: feedUsed(D, [D.today]), estimated: used7 <= 0,
            stockBags: stock / s.bag_kg, targetBags: s.feed_buffer_bags ?? target / s.bag_kg, dailyBags: daily / s.bag_kg };
 }
+/** One sentence for every place that shows the feed store while it needs a count. */
+export const feedCountNote = (f: ReturnType<typeof feedInfo>) =>
+  `The book shows ${n0(f.gapBags)} more bags given out than ever recorded coming in, so it stops at 0. Count the feed store once so the buffer starts from what is there.`;
 /* ---------------- the feed mill ---------------- */
 /**
  * The raw material store against the recipe: how many tonnes of feed it can
@@ -147,7 +159,7 @@ export function millNeeds(D: Dashboard, tonnes: number) {
 
 /** Feed in store at the end of each day. */
 export function feedHistory(D: Dashboard, days: string[]) {
-  return days.map((day) => D.feed_stock - sum(D.feed_daily.filter((r) => r.d > day), (r) => r.kg));
+  return days.map((day) => Math.max(0, D.feed_stock - sum(D.feed_daily.filter((r) => r.d > day), (r) => r.kg)));   // a store never holds less than nothing
 }
 
 /* ---------------- water ---------------- */
@@ -228,7 +240,9 @@ export function alerts(D: Dashboard): Alert[] {
   const farmReady = D.houses.some((h) => h.birds_at_start > 0);
   // feed
   const f = feedInfo(D);
-  if (farmReady && f.level < 1) A.push({ sev: bandSev(f.band), icon: 'sack', to: ['owner', 'manager', 'clerk', 'store'],
+  if (farmReady && f.needsCount) A.push({ sev: 'amber', icon: 'count', to: ['owner', 'manager', 'store'],
+    title: 'Feed store needs a count', body: feedCountNote(f) });
+  else if (farmReady && f.level < 1) A.push({ sev: bandSev(f.band), icon: 'sack', to: ['owner', 'manager', 'clerk', 'store'],
     title: `Feed buffer: ${f.band.label} (${pct(f.level, 0)})`,
     body: `${n0(f.stockBags)} bags in store against a ${n0(f.targetBags)}-bag weekly buffer. About ${f.cover.toFixed(1)} days left. Order ${f.bags} bag${f.bags === 1 ? '' : 's'}.` });
   // the last feed store count, for two days, when it differed from the book (3 Dec 2026)
@@ -340,7 +354,7 @@ export function intelligence(D: Dashboard) {
     a.eggs ? `Egg output ${a.eggs >= b.eggs ? 'rose' : 'fell'} ${chg(a.eggs, b.eggs).replace(/^[+−]/, '')} week on week to ${n0(a.eggs / 30)} trays, with the flock laying at ${pct(a.lay)}.` : 'No egg collections were recorded last week.',
     worst && worst.r3 < worst.h.expected_lay - 0.03 ? `${worst.h.name} is the concern: ${pct(worst.r3)} over the last three days against about ${pct(worst.h.expected_lay, 0)} expected.` : '',
     `Sales came to ${kes(a.sales)} (${chg(a.sales, b.sales)}).`,
-    `Feed covers ${f.cover.toFixed(1)} days${f.level < 1 ? `; it falls below the 25% reserve around ${dlabel(f.noneDate)} unless ${f.bags} bags are ordered` : ''}.`,
+    f.needsCount ? 'The feed store needs a count before its days left can be given.' : `Feed covers ${f.cover.toFixed(1)} days${f.level < 1 ? `; it falls below the 25% reserve around ${dlabel(f.noneDate)} unless ${f.bags} bags are ordered` : ''}.`,
     waterDrop.length ? `Water intake dropped in ${waterDrop.map((x) => x.h.name).join(' and ')}.` : '',
   ].filter(Boolean).join(' ');
 
@@ -349,8 +363,8 @@ export function intelligence(D: Dashboard) {
     sev: worst.r3 < worst.h.expected_lay - 0.04 ? 'orange' : 'ok', title: `${worst.h.name}: lay rate ${pct(worst.r3)}`,
     text: `Two weeks ago ${pct(worst.r0)}, last week ${pct(worst.r1)}, last three days ${pct(worst.r3)}. Expected for ${houseAge(D, worst.h)}-week hens is about ${pct(worst.h.expected_lay, 0)}.${worst.w.days >= 3 ? ` Water yesterday ${n0(worst.w.yesterday)} L against ${n0(worst.w.avg)} L average.` : ''}`,
   });
-  findings.push({ sev: f.band.sev, title: `Feed buffer at ${pct(f.level, 0)} (${f.band.label})`,
-    text: `${n0(f.stockBags)} bags in store, using ${f.dailyBags.toFixed(1)} bags a day.${f.bags ? ` Order ${f.bags} bags (${kes(f.bags * s.bag_price)}) by ${dlabel(addDays(D.today, Math.max(0, Math.floor(f.cover) - 2)))}.` : ''} Feed cost per tray is ${Number.isFinite(a.costTray) ? kes(a.costTray) : 'not yet known'}${Number.isFinite(margin) ? `, leaving ${kes(margin)} per tray before labour and transport` : ''}.` });
+  findings.push({ sev: f.needsCount ? 'amber' : f.band.sev, title: f.needsCount ? 'Feed store needs a count' : `Feed buffer at ${pct(f.level, 0)} (${f.band.label})`,
+    text: `${f.needsCount ? `${feedCountNote(f)} The farm uses ${f.dailyBags.toFixed(1)} bags a day.` : `${n0(f.stockBags)} bags in store, using ${f.dailyBags.toFixed(1)} bags a day.`}${f.bags ? ` Order ${f.bags} bags (${kes(f.bags * s.bag_price)}) by ${dlabel(addDays(D.today, Math.max(0, Math.floor(f.cover) - 2)))}.` : ''} Feed cost per tray is ${Number.isFinite(a.costTray) ? kes(a.costTray) : 'not yet known'}${Number.isFinite(margin) ? `, leaving ${kes(margin)} per tray before labour and transport` : ''}.` });
   findings.push({ sev: waterDrop.length ? 'orange' : t && t.level < 0.5 ? t.band.sev : 'ok', title: `Water: ${n0(a.water)} L drunk last week`,
     text: `${Number.isFinite(a.ratio) ? `${a.ratio.toFixed(2)} litres per kg of feed (normal ${s.water_ratio_min}–${s.water_ratio_max}). ` : ''}${Number.isFinite(a.waterPerBird) ? `${(a.waterPerBird * 1000).toFixed(0)} ml per bird per day. ` : ''}${t ? `Tank at ${pct(t.level, 0)}.` : 'No tank reading yet.'}` });
   if (brk) findings.push({ sev: brk.rate * 100 > s.break_tol ? 'amber' : 'ok', title: `${locName(D, brk.loc)} loses the most eggs`,

@@ -2,7 +2,7 @@
 // supplies), what still waits for the production clerk, and the store records.
 import { useState } from 'react';
 import { dlabel, n0 } from '../lib/format';
-import { feedInfo } from '../lib/metrics';
+import { feedCountNote, feedInfo } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import { feedCountForm, rawCountAllForm, storeFeedInForm, storeFeedIssueForm, millForm, rawInForm, storeMedInForm, storeMedIssueForm, supplyForm, supplyInForm, supplyOutForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
@@ -44,7 +44,8 @@ export function StoreHome({ D, version, go }: ViewProps) {
         <div className="li" key={x.k}><span className={av('var(--f-low)')}><Icon name="alert" /></span>
           <div className="mid"><b>{x.name}</b><small>Reorder at {n0(x.reorder)} {x.unit}. Tell the farm manager.</small></div>
           <div className="end">{n0(x.stock)} {x.unit}</div></div>)}</div></Card>}
-    {f.stock <= 0 && <div className="banner warn"><div><b>The feed book shows no feed</b><p>Record the bags in the store with Feed received so the book matches what is there.</p></div></div>}
+    {f.needsCount ? <div className="banner warn"><div><b>Count the feed store</b><p>{feedCountNote(f)}</p></div></div>
+      : f.stock <= 0 && <div className="banner warn"><div><b>The feed book shows no feed</b><p>Record the bags in the store with Feed received so the book matches what is there.</p></div></div>}
     <Card title="Recent store records" aside={<button className="lnk" onClick={() => go('srecords')}>All records</button>}>
       <RecordList D={D} version={version} kinds={['feed', 'mill', 'raw', 'med', 'supply', 'confirm']} canVoid={false} limit={12} /></Card>
   </>;

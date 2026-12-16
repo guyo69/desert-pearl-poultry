@@ -157,12 +157,12 @@ export function feedUseForm(D: Dashboard): FormSpec {
     title: 'Feed used',
     fields: [
       { type: 'pair', fields: [{ type: 'num', id: 'bags', label: 'Bags given', suffix: 'bags', step: 0.5 }, { type: 'num', id: 'kg', label: 'Plus loose', suffix: 'kg' }] },
-      { type: 'note', text: <div><span>In store: {n0(f.stockBags)} bags ({n0(f.stock)} kg) · 1 bag = {kgBag} kg</span></div> },
+      { type: 'note', text: <div><span>{f.needsCount ? 'In store: needs a count' : `In store: ${n0(f.stockBags)} bags (${n0(f.stock)} kg)`} · 1 bag = {kgBag} kg</span></div> },
       { type: 'select', id: 'house', label: 'House', options: houseNameOpts(D) },
       { type: 'select', id: 'note', label: 'Feeding', options: [['Morning feed', 'Morning'], ['Afternoon feed', 'Afternoon'], ['Extra feed', 'Extra']] },
       ...farmDateFields(D),
     ],
-    calc: (v) => { const left = f.stock - kgOf(v), b = band(left / f.target); return <>
+    calc: (v) => { const left = Math.max(0, f.book - kgOf(v)), b = band(left / f.target); return <>
       <Row l="This entry" r={`${n0(kgOf(v))} kg`} />
       <div><span>Left after this</span><b style={{ color: `var(${ink(b.color)})` }}>{n0(left / kgBag)} of {n0(f.targetBags)} bags · {pct(left / f.target, 0)}</b></div>
       <Row l="Buffer band" r={b.label} /></>; },
@@ -468,7 +468,7 @@ export function storeFeedInForm(D: Dashboard): FormSpec {
     ],
     calc: (v) => { const L = bagLinesOf(v); return <>
       {L.bags > 0 && <Row l="This delivery" r={`${linesText(L)} = ${n0(L.kg)} kg`} />}
-      <Row l="In the store after this" r={`${n0(f.stock + L.kg)} kg`} /></>; },
+      {f.needsCount ? <Row l="In the store after this" r="Count the store first" /> : <Row l="In the store after this" r={`${n0(f.stock + L.kg)} kg`} />}</>; },
     onSubmit: async (v) => {
       const L = bagLinesOf(v);
       if (!L.bags) throw new Error('Enter the bags received.');
@@ -490,7 +490,7 @@ export function storeFeedIssueForm(D: Dashboard): FormSpec {
       ...bagLineFields({ loose: true }),
       { type: 'select', id: 'note', label: 'Feeding', options: [['Morning feed', 'Morning'], ['Afternoon feed', 'Afternoon'], ['Extra feed', 'Extra']] },
     ],
-    calc: (v) => { const L = bagLinesOf(v), left = f.stock - L.kg, b = band(left / f.target); return <>
+    calc: (v) => { const L = bagLinesOf(v), left = Math.max(0, f.book - L.kg), b = band(left / f.target); return <>
       <Row l="This issue" r={L.kg ? `${linesText(L)} = ${n0(L.kg)} kg` : '0 kg'} />
       <div><span>Left in the store</span><b style={{ color: `var(${ink(b.color)})` }}>{n0(left)} kg · {pct(left / f.target, 0)} of the buffer</b></div>
       <Row l="Next" r="The production clerk confirms what arrived" /></>; },
@@ -510,7 +510,7 @@ export function storeFeedIssueForm(D: Dashboard): FormSpec {
  * difference from the book is recorded, the book follows the count, and the farm manager sees it.
  */
 export function feedCountForm(D: Dashboard): FormSpec {
-  const book = feedInfo(D).stock;
+  const book = feedInfo(D).book;   // the true book: the count is compared with it
   return {
     title: 'Count the feed store',
     intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Count the full bags of each size, with the kg on the bag, and weigh any loose feed. The difference from the book is recorded, the book follows the count, and the farm manager can see it.</p>,
@@ -1603,7 +1603,7 @@ export function openingForm(D: Dashboard): FormSpec {
   for (const l of D.locations) { const st = stockNow(D, l.id); fields.push({ type: 'note', text: <div className="dest"><b>{l.name}</b></div> },
     ...gradeFields(`${l.id}_`, { def: { n: Math.max(0, st.n), b: Math.max(0, st.b), c: Math.max(0, st.c), j: Math.max(0, st.j) } })); }
   for (const a of D.accounts) fields.push({ type: 'num', id: `m_${a.id}`, label: a.name, suffix: 'KES', def: balance(D, a.id) });
-  fields.push({ type: 'pair', fields: [{ type: 'num', id: 'feed', label: 'Feed in store', suffix: 'bags', step: 0.5, def: Math.round(D.feed_stock / D.settings.bag_kg * 10) / 10 }, { type: 'num', id: 'tank', label: 'Water in tank', suffix: 'L', def: D.tank?.litres ?? '' }] });
+  fields.push({ type: 'pair', fields: [{ type: 'num', id: 'feed', label: 'Feed in store', suffix: 'bags', step: 0.5, def: Math.round(Math.max(0, D.feed_stock) / D.settings.bag_kg * 10) / 10 }, { type: 'num', id: 'tank', label: 'Water in tank', suffix: 'L', def: D.tank?.litres ?? '' }] });
   for (const m of D.medicines.filter((x) => x.active)) fields.push({ type: 'num', id: `med_${m.id}`, label: `${m.name}`, suffix: m.unit, def: m.stock });
   return {
     steps: false,

@@ -323,6 +323,11 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - Staff list: staff-admin `list` adds `reminders: { status, last_received }` (`reminderStatus`, same rule in TS).
 - Tested: `supabase/tests/28_push_receipts.sql`, `supabase/functions/tests/reminders_test.ts`, `tests/gateway.test.ts`, `tests/receipt.test.ts`, and a Playwright run that delivers a push to the real service worker (CDP `ServiceWorker.deliverPushMessage`, Chromium with `channel: 'chromium'`; headless shell has no notifications).
 
+## Feed buffer stops at 0 (16 Dec 2026, v1.4.1)
+
+- `feedInfo` clamps `stock`, `level` and `stockBags` at 0 and keeps the true book in `book`. Below zero, `needsCount` is true and `gapBags` is the shortfall; no order figure or days left are shown (`feedCountNote` says why). The store count form compares with `book`. `feedHistory` clamps each day at 0.
+- Live cause (16 Dec): since go-live only feed issued was recorded (2,150 kg a day), with no starting count, delivery or milling; one store count fixes it. Database texts (the weekly server findings, the store reminder, the workbook Feed tab) still use the raw book: changing them means changing existing database functions.
+
 ## Open items
 
 - **Farm records of 4 and 5 Dec to check with the clerks (not changed):** no eggs sent from the farm have been entered since 21 Nov (the 43,402 short on the 5 Dec opening count); House A's collection on 4 Dec is entered twice; House B shows 2,220 cracked on 4 Dec; several farm sales on 2 to 5 Dec look like a one-tray price typed as the total.

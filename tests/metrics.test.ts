@@ -173,3 +173,31 @@ describe('closing days and lay rate', () => {
     expect(closedToday(D, {})).toBe(false);
   });
 });
+
+describe('the feed buffer stops at 0 (16 Dec 2026)', () => {
+  const minus = (D0: Dashboard, kg: number): Dashboard => ({ ...D0, feed_stock: kg });
+  it('never shows less than nothing, and asks for a count instead of an order', () => {
+    const DD = minus(D, -35525);
+    const f = feedInfo(DD);
+    expect(f.stock).toBe(0);
+    expect(f.stockBags).toBe(0);
+    expect(f.level).toBe(0);
+    expect(f.book).toBe(-35525);
+    expect(f.needsCount).toBe(true);
+    expect(Math.round(f.gapBags)).toBe(711);
+    expect(f.bags).toBe(0);
+    const a = alertsFor(DD).find((x) => /feed/i.test(x.title));
+    expect(a?.title).toBe('Feed store needs a count');
+    expect(a?.body).not.toMatch(/-\d|Order/);
+    const r = intelligence(DD);
+    expect(JSON.stringify(r)).not.toMatch(/-\d+ bags|-\d+%|Order \d+ bags/);
+    for (const v of feedHistory(DD, range(addDays(DD.today, -6), DD.today))) expect(v).toBeGreaterThanOrEqual(0);
+  });
+  it('a store with feed works as before', () => {
+    const f = feedInfo(minus(D, 7875));
+    expect(f.needsCount).toBe(false);
+    expect(f.stock).toBe(7875);
+    expect(f.level).toBeCloseTo(7875 / f.target, 9);
+    expect(f.bags).toBe(Math.ceil(Math.max(0, f.target - 7875) / D.settings.bag_kg));
+  });
+});

@@ -184,7 +184,7 @@ export function buildWeekReport(D: Dashboard, R: WeeklyReport | null): WeekRepor
     laying.length ? `${n0(hens)} hens in ${plural(laying.length, 'house')} laid ${n0(a.eggs / 30)} trays at an average of ${pct(a.lay)}${Number.isFinite(gAvg) ? `, against ${pct(gAvg, 0)} the breed guide expects for their age` : ''}.`
       : 'No egg collections were entered this week.',
     sales ? `Sales came to ${kes(sales)}${top && top.v ? `, ${pct(top.v / sales, 0)} of it at ${locName(D, top.l.id)}` : ''}.` : 'No sales were entered this week.',
-    `Feed in store covers about ${n0(f.cover)} days at the current rate of use.`,
+    f.needsCount ? 'Feed in store is not known until the store is counted.' : `Feed in store covers about ${n0(f.cover)} days at the current rate of use.`,
     coverage && coverage.pct < 95 ? `${coverage.pct}% of the expected daily records were entered, so the figures describe the days recorded.` : '',
   ].filter(Boolean);
 
