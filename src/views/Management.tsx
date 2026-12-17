@@ -1,7 +1,7 @@
 // Owner and Farm Manager screens: overview, alerts, stock, money, report.
 import { addDays, dlabel, dnum, eggs, kes, kesS, n0, pct, range } from '../lib/format';
 import {
-  alertsFor, canEnter, closedToday, mix, produced, balance, collected, dayLedger, feedInfo, hensNow, intelligence, layRate, outletLoss, salesOn, stockNow, tankInfo, tot,
+  alertsFor, canEnter, closedToday, mix, produced, balance, collected, dayLedger, feedInfo, fullyEntered, hensNow, intelligence, layRate, outletLoss, pairDays, salesOn, stockNow, tankInfo, tot,
   totalFunds, waterOn, waterTrend,
 } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
@@ -28,7 +28,11 @@ export function Overview({ D, go, version }: ViewProps) {
   const y = addDays(D.today, -1), w1 = range(addDays(D.today, -7), y), w0 = range(addDays(D.today, -14), addDays(D.today, -8));
   const cT = produced(D, [D.today]), cY = produced(D, [y]);
   const sT = salesOn(D, [D.today]), sY = salesOn(D, [y]);
-  const wY = waterOn(D, [y]), wPrev = waterOn(D, range(addDays(y, -7), addDays(y, -1))) / 7;
+  // water: the average over the days entered, and no change shown when yesterday has no entry (16 Dec 2026)
+  const wDays = range(addDays(y, -7), addDays(y, -1)).map((d) => waterOn(D, [d])).filter((v) => v > 0);
+  const wY = waterOn(D, [y]), wPrev = wDays.length ? wDays.reduce((t, v) => t + v, 0) / wDays.length : 0;
+  // lay rate: compared with the week before only when that week was fully entered (rule 8)
+  const layCmp = fullyEntered(D, w0);
   const A = alertsFor(D), gaps = useGaps(version);
   const nGaps = gaps?.length ? 1 : 0;
   // every figure opens its detail, which grows out of the card (4 Dec 2026)
@@ -38,10 +42,10 @@ export function Overview({ D, go, version }: ViewProps) {
     {D.me.role === 'owner' && <RemindersNudge D={D} />}
     <div className="kpis" data-tip="today">
       <Kpi label="Eggs collected today" value={eggs(cT)} sub={`Yesterday ${eggs(cY)}`} onOpen={() => open(eggsDetail(D))} />
-      <Kpi label="Lay rate · 7 days" value={pct(layRate(D, w1))} sub={<><Delta a={layRate(D, w1)} b={layRate(D, w0)} pts /> vs week before</>} onOpen={() => open(layDetail(D))} />
+      <Kpi label="Lay rate · 7 days" value={pct(layRate(D, w1))} sub={layCmp ? <><Delta a={layRate(D, w1)} b={layRate(D, w0)} pts /> vs week before</> : 'Days entered only'} onOpen={() => open(layDetail(D))} />
       <Kpi label="Sales today" value={kes(sT.value)} sub={`Yesterday ${kes(sY.value)}`} onOpen={() => open(salesDetail(D, open))} />
       <Kpi label={D.me.role === 'owner' ? 'Total funds' : 'Water drunk yesterday'} value={D.me.role === 'owner' ? kes(totalFunds(D)) : `${n0(wY)} L`}
-        sub={D.me.role === 'owner' ? 'Cash + M-Pesa + bank' : <><Delta a={wY} b={wPrev} /> vs 7-day average</>}
+        sub={D.me.role === 'owner' ? 'Cash + M-Pesa + bank' : wY > 0 && wPrev > 0 ? <><Delta a={wY} b={wPrev} /> vs 7-day average</> : wY > 0 ? 'No earlier days entered' : 'Not entered yet'}
         onOpen={() => open(D.me.role === 'owner' ? fundsDetail(D, open, go) : waterDetail(D, go))} />
     </div>
     <div className="grid2">
@@ -196,8 +200,8 @@ export function Report({ D, version }: ViewProps) {
     ['Eggs collected', `${n0(a.eggs / 30)} trays`, '', `${n0(b.eggs / 30)} trays`, a.eggs, b.eggs, false],
     ['Lay rate (days entered)', pct(a.lay), Number.isFinite(gLay) ? pct(gLay, 0) : '', pct(b.lay), a.lay, b.lay, false, true],
     ['Cracked at collection', pct(a.cracked), `under ${GUIDE.crackedPct}%`, pct(b.cracked), a.cracked, b.cracked, true, true],
-    ['Feed used', `${n0(a.feed / s.bag_kg)} bags`, '', `${n0(b.feed / s.bag_kg)} bags`, a.feed, b.feed, null],
-    ['Feed per egg', Number.isFinite(a.gpe) ? `${n0(a.gpe)} g` : '', `${n0(GUIDE.feedPerEggG[0])} to ${n0(GUIDE.feedPerEggG[1])} g`, Number.isFinite(b.gpe) ? `${n0(b.gpe)} g` : '', a.gpe, b.gpe, true],
+    ['Feed issued by the store', `${n0(a.feed / s.bag_kg)} bags`, '', `${n0(b.feed / s.bag_kg)} bags`, a.feed, b.feed, null],
+    [a.perEggPairs.basis === 'issued' ? 'Feed issued per egg' : 'Feed eaten per egg', Number.isFinite(a.gpe) ? `${n0(a.gpe)} g` : '', `${n0(GUIDE.feedPerEggG[0])} to ${n0(GUIDE.feedPerEggG[1])} g`, Number.isFinite(b.gpe) ? `${n0(b.gpe)} g` : '', a.gpe, b.gpe, true],
     ['Feed cost per tray', Number.isFinite(a.costTray) ? kes(a.costTray) : '', '', Number.isFinite(b.costTray) ? kes(b.costTray) : '', a.costTray, b.costTray, true],
     ['Water drunk', `${n0(a.water)} L`, '', `${n0(b.water)} L`, a.water, b.water, null],
     ['Water per kg of feed', Number.isFinite(a.ratio) ? `${a.ratio.toFixed(2)} L` : '', `${s.water_ratio_min} to ${s.water_ratio_max} L`, Number.isFinite(b.ratio) ? `${b.ratio.toFixed(2)} L` : '', a.ratio, b.ratio, null],
@@ -208,6 +212,10 @@ export function Report({ D, version }: ViewProps) {
     ['Cash count difference', kes(a.cv), '', kes(b.cv), a.cv, b.cv, null],
   ];
   const ol = I.outlets.slice().sort((p, q) => q.sales.value - p.sales.value);
+  // which days the feed figures use, when not all 7 (16 Dec 2026)
+  const pe = pairDays(a.perEggPairs, 'feed and eggs'), pw = pairDays(a.ratioPairs, 'water and feed');
+  const feedNote = [pe && `Feed per egg and feed cost per tray are worked out ${pe}${a.perEggPairs.basis !== 'issued' ? ', from feed eaten in each house' : ''}.`,
+                    pw && `Water per kg of feed is worked out ${pw}.`].filter(Boolean).join(' ');
   const dash = <span className="muted">–</span>;
   const SEVC: Record<string, Parameters<typeof sevVar>[0]> = { red: 'red', orange: 'orange', amber: 'amber', info: 'info', ok: 'ok' };
   return <div className="rep">
@@ -238,7 +246,7 @@ export function Report({ D, version }: ViewProps) {
       <thead><tr><th>Measure</th><th>Last 7 days</th><th>Guide</th>{cmp && <><th>Week before</th><th>Change</th></>}</tr></thead>
       <tbody>{rows.map((r) => <tr key={r[0]}><td>{r[0]}</td><td><b>{r[1] || dash}</b></td><td>{r[2] || dash}</td>
         {cmp && <><td>{r[3] || dash}</td><td>{r[6] === null ? dash : <Delta a={r[4]} b={r[5]} invert={r[6]} pts={r[7]} />}</td></>}</tr>)}</tbody></table></div>
-      <p className="rep-note">{W.reason}</p></Card>
+      <p className="rep-note">{W.reason}{feedNote ? ` ${feedNote}` : ''}</p></Card>
     <div className="grid2">
       <Card title="Lay rate by house" aside={<span className="muted">dashed: expected</span>}><HouseLayChart D={D} /></Card>
       <Card title="Sales by location" aside={<span className="muted">last 7 days{cmp ? ', faint bar: week before' : ''}</span>}>
@@ -258,7 +266,7 @@ export function Report({ D, version }: ViewProps) {
       <div className="cov"><span style={{ width: `${Math.min(100, W.coverage.pct)}%` }} /></div>
       <div className="tblw"><table><thead><tr><th>Place</th><th>Not entered</th><th>Days</th></tr></thead>
         <tbody>{W.coverage.gaps.map((g) => <tr key={g.where}><td>{g.where}</td><td>{g.missing.join(', ') || 'Not listed'}</td><td>{g.days.join(', ') || 'Not listed'}</td></tr>)}</tbody></table></div>
-      <p className="rep-note">Days that were not entered are left out of every figure above rather than counted as zero. Days with gaps, under Alerts, opens each one to fill in.</p></Card>}
+      <p className="rep-note">Days that were not entered are not counted as zero: lay rate uses the days with eggs entered, and feed per egg, feed cost per tray and water per kg of feed the days with both entered. Totals add up the days entered. Days with gaps, under Alerts, opens each one to fill in.</p></Card>}
     <p className="rep-note" style={{ margin: '0 4px' }}>{W.guideNote} Source: Hy-Line Brown Commercial Layers performance standards.</p>
     {(D.me.role === 'owner' || D.me.role === 'manager') && <MonthBooks D={D} />}
   </div>;

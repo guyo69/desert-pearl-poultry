@@ -1,6 +1,6 @@
 // Every time chart in the app, built on the adaptive TimeChart.
 import { addDays, kes, kesS, n0, range } from '../lib/format';
-import { collected, feedHistory, feedUsed, layRate, locColor, salesOn, tot, waterOn } from '../lib/metrics';
+import { collected, expectedFor, feedHistory, feedUsed, layRate, locColor, salesOn, tot, waterOn } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import { TimeChart } from '../ui/TimeChart';
 
@@ -75,7 +75,7 @@ export function HouseLayChart({ D }: { D: Dashboard }) {
   const days = range(D.from, addDays(D.today, -1));
   return <TimeChart label="Lay rate by house" days={days} summary="avg" height={220} lineOnly stacked={false} yMin={50} yMaxFixed={100}
     series={D.houses.map((h, i) => ({ key: h.id, label: h.name, color: houseColor(i), values: days.map((d) => (tot(collected(D, [d], h.id)) > 0 ? fin(layRate(D, [d], h.id) * 100) : null)) }))}
-    refLines={D.houses.map((h, i) => ({ value: h.expected_lay * 100, label: `${h.name} expected`, color: houseColor(i) }))}
+    refLines={D.houses.flatMap((h, i) => { const ex = expectedFor(D, h); return ex ? [{ value: ex.rate * 100, label: `${h.name} expected${ex.basis === 'guide' ? ' for its age' : ''}`, color: houseColor(i) }] : []; })}
     format={(v) => `${v.toFixed(1)}%`} tick={(v) => `${v}%`} />;
 }
 

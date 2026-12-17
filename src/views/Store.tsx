@@ -2,7 +2,7 @@
 // supplies), what still waits for the production clerk, and the store records.
 import { useState } from 'react';
 import { dlabel, n0 } from '../lib/format';
-import { feedCountNote, feedInfo } from '../lib/metrics';
+import { feedCountNote, feedInfo, isStartingCount } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import { feedCountForm, rawCountAllForm, storeFeedInForm, storeFeedIssueForm, millForm, rawInForm, storeMedInForm, storeMedIssueForm, supplyForm, supplyInForm, supplyOutForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
@@ -37,7 +37,7 @@ export function StoreHome({ D, version, go }: ViewProps) {
     <FeedCard D={D} actions={<><button className="btn sm" onClick={() => ui.openForm(storeFeedIssueForm(D))}><Icon name="scoop" />Issue to the production clerk</button>
       <button className="btn sm alt" onClick={() => ui.openForm(storeFeedInForm(D))}><Icon name="sack" />Feed received</button>
       <button className="btn sm alt" onClick={() => ui.openForm(feedCountForm(D))}><Icon name="count" />Count the feed store</button></>} />
-    {D.feed_count && D.me.role !== 'store' && <div className="ok-line" style={{ background: 'var(--surface-2)' }}><Icon name="count" />Last feed store count {dlabel(D.feed_count.d)}{D.feed_count.by_name ? ` by ${D.feed_count.by_name}` : ''}: {n0(+D.feed_count.counted)} kg, {Math.abs(+D.feed_count.diff) < 1 ? 'matched the book' : `${+D.feed_count.diff > 0 ? '+' : '−'}${n0(Math.abs(+D.feed_count.diff))} kg against the book`}</div>}
+    {D.feed_count && D.me.role !== 'store' && <div className="ok-line" style={{ background: 'var(--surface-2)' }}><Icon name="count" />Last feed store count {dlabel(D.feed_count.d)}{D.feed_count.by_name ? ` by ${D.feed_count.by_name}` : ''}: {n0(+D.feed_count.counted)} kg, {isStartingCount(D.feed_count) ? 'the starting count of the feed book' : Math.abs(+D.feed_count.diff) < 1 ? 'matched the book' : `${+D.feed_count.diff > 0 ? '+' : '−'}${n0(Math.abs(+D.feed_count.diff))} kg against the book`}</div>}
     {(lowMeds.length > 0 || lowSup.length > 0) && <Card title="Running low" aside={<button className="lnk" onClick={() => go('meds')}>Store items</button>}>
       <div className="list">{[...lowMeds.map((m) => ({ k: `m${m.id}`, name: m.name, stock: m.stock, unit: m.unit, reorder: m.reorder })),
         ...lowSup.map((x) => ({ k: `s${x.id}`, name: x.name, stock: x.stock, unit: x.unit, reorder: x.reorder }))].map((x) =>

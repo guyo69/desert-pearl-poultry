@@ -53,7 +53,7 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
   - 19:00 (`evening`): sales points not yet closed; the van if eggs are still on board; the production clerk if eggs or water are missing.
   - 21:00 (`close`): one day-close summary to the owner and farm manager.
   - `_notify` and `_notify_once` drop everything that is not kind `reminder` or `day_close`, so no event alert is sent. Live alerts still show on the app's screens.
-- **`weekly_facts(from, to, role, loc)`** is the insight engine. It ranks missing entries first, then whether a fair comparison is possible, then anomalies measured against the farm's own settings. It keeps at most 5 points and scopes them by role:
+- **`weekly_facts(from, to, role, loc)`** is the insight engine. It ranks missing entries first, then whether a fair comparison is possible, then anomalies measured against the farm's own settings. Since v1.5.0 it returns every point (the app caps the report) and scopes them by role:
   - `owner` sees everything.
   - `manager` sees farm operations, outlets and money.
   - `clerk` sees the farm only.
@@ -326,7 +326,17 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 ## Feed buffer stops at 0 (16 Dec 2026, v1.4.1)
 
 - `feedInfo` clamps `stock`, `level` and `stockBags` at 0 and keeps the true book in `book`. Below zero, `needsCount` is true and `gapBags` is the shortfall; no order figure or days left are shown (`feedCountNote` says why). The store count form compares with `book`. `feedHistory` clamps each day at 0.
-- Live cause (16 Dec): since go-live only feed issued was recorded (2,150 kg a day), with no starting count, delivery or milling; one store count fixes it. Database texts (the weekly server findings, the store reminder, the workbook Feed tab) still use the raw book: changing them means changing existing database functions.
+- Live cause (16 Dec): since go-live only feed issued was recorded (2,150 kg a day), with no starting count, delivery or milling; one store count fixes it. The database texts follow the same rule since v1.5.0 (below).
+
+## Weekly report figures (16 Dec 2026, v1.5.0, migration 42)
+
+- **Every finding reaches the report.** `weekly_facts` no longer cuts to 5; `report.ts` drops the kinds it writes itself (completeness, baseline, lay_rate), names several places of one kind in one finding (cash counts, stock counts, deliveries on the way, unbanked cash, breakage, sales; largest first), then caps at `MAX_FINDINGS` 12 and `MAX_PER_AREA` 4. What is over the cap is listed in one last line, not dropped. Unbanked cash is reported without opening balances (no `go_live` condition), as the alerts do.
+- **Feed per egg, feed cost per tray and water to feed use only the days with both entered**: from `settings.feed_eaten_from`, feed eaten per house on the house-days that also have eggs (or water); before it, feed issued per day. Server `_feed_pairs(from, to, 'eggs'|'water')`, app `feedPairs()`; `weekly_facts.feed` has `per_egg_g`, `ratio`, their `_days` and `_basis` ('eaten', 'issued', 'mixed'), and `eaten_kg`. The report and scorecard say which days were used when not all 7 (`pairDays`).
+- **A day with no water entry is not a drop** (`intelligence()` needs water yesterday). Overview compares lay with the week before only when it was fully entered (`fullyEntered`), and averages water over the days entered; `weekly_facts` compares only with a week at 100%.
+- **Expected lay:** `expectedFor(D, house)` in metrics.ts: the target when under 97%, else the breed guide for the flock's age; used by Flock health, the lay chart, the house sheet, Houses and flocks and `intelligence()`. `weekly_facts` raises `lay_rate` only for a realistic target (`houses[].target_set`).
+- **Feed store below zero on the server:** `weekly_facts.feed` stops at 0 bags and 0%, with `needs_count`, `gap_bags` and no order or band; the finding is kind `feed_count` ("The feed store needs a count"). The store's morning reminder says the store needs a count instead of "Running low: Feed"; the production clerk's morning text says "Confirm the feed and medicine the store issues to you". `rpc_feed('use')` refuses a negative book with the same words, not a negative kg.
+- **Starting count:** `feed_moves.starting`, set by the trigger `feed_count_starting` on a count that is the first ever or made while the book was below zero. Figures unchanged. Shown as "Feed store: starting count" (info alert, activity log, Store line, the count form's saved text), and in the workbook Feed tab as a note under the table; `rpc_month_book` and `_month_book_export` feed rows carry `starting` (the same one-line change in both). The Feed tab also notes the day the book went below zero.
+- Migration 42 changes `dashboard`, `rpc_month_book`, `_month_book_export` and `rpc_feed` by single-line replacements in their live definitions (it stops if a line is missing) and replaces `weekly_facts` and `reminders` in full. Tests: `supabase/tests/30_weekly_report.sql`, 07 (every finding kept), `tests/report.test.ts`, `tests/metrics.test.ts`.
 
 ## Water meters in m³ (16 Dec 2026, v1.5.0, migration 41)
 

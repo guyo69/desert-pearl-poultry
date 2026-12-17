@@ -3,7 +3,7 @@
 import { ink } from '../ui/widgets';
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, meterIntake, meterLitres, meterText, meterUnit, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, WATER_ML, waterOn } from '../lib/metrics';
+import { expectedFor, ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, meterIntake, meterLitres, meterText, meterUnit, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, WATER_ML, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import { useUI, type Done, type Field, type FormSpec, type V } from '../ui/ui';
 import { Icon } from '../ui/icons';
@@ -130,7 +130,7 @@ export function houseDayForm(D: Dashboard, day?: string): FormSpec {
     calc: (v) => <>{lines(v).map((x) => <div key={x.h.id} className="sheet-line">
       <Row l={`${x.h.name} · ${x.age} weeks`} r={`${n0(x.before)} → ${n0(x.close)} hens`} />
       <Row l={`Laid${x.already ? ` (incl. ${eggs(x.already)} already entered)` : ''}`} r={`${eggs(x.laid)} · ${x.before ? pct(x.laid / x.before) : '–'} lay`} />
-      {x.before > 0 && x.laid / x.before < x.h.expected_lay - 0.05 && x.laid > 0 && <Bad l="Below the expected lay rate" r={pct(x.h.expected_lay, 0)} />}
+      {x.before > 0 && x.laid > 0 && (() => { const ex = expectedFor(D, x.h); return ex && x.laid / x.before < ex.rate - 0.05 ? <Bad l="Below the expected lay rate" r={pct(ex.rate, 0)} /> : null; })()}
     </div>)}
       {D.me.role === 'manager' && <Row l="Feed for the day" r={`${n0(lines(v).reduce((a, x) => a + x.feed, 0) / s.bag_kg)} bags · ${n0(lines(v).reduce((a, x) => a + x.feed, 0))} kg`} />}
       <Row l="Water for the day" r={`${n0(lines(v).reduce((a, x) => a + x.water, 0))} L`} /></>,
@@ -192,7 +192,7 @@ export function feedInForm(D: Dashboard): FormSpec {
       if (v.bags <= 0) throw new Error('Enter the number of bags delivered.');
       const r = await rpc<{ stock: number; band_label: string }>('rpc_feed', { p_kind: 'in', p_kg: v.bags * v.kgbag, p_bags: v.bags, p_cost: v.bags * v.price,
         p_note: 'Layers feed', p_paid_from: v.paid === 'none' ? null : v.paid });
-      return `Feed store now ${n0(r.stock / s.bag_kg)} bags (${r.band_label}).`;
+      return r.stock < 0 ? 'Saved. The feed store still needs a count before its bags can be given.' : `Feed store now ${n0(r.stock / s.bag_kg)} bags (${r.band_label}).`;
     },
   };
 }
@@ -551,6 +551,8 @@ export function feedCountForm(D: Dashboard): FormSpec {
       if (!L.lines.length && (v.$empty as string[]).includes('loose')) throw new Error('Enter what you counted. If the store is empty, enter 0 for loose feed.');
       const r = await store('feed_count', { lines: L.lines, loose_kg: L.loose_kg, note: String(v.note ?? '').trim() || null }, dateArg(D, v));
       const d = +(r.difference ?? 0);
+      // the first count, or one made while the book was below zero, starts the book (16 Dec 2026)
+      if (!D.feed_count || L.kg - d < 0) return `Starting count saved${onDay(D, v)}: ${n0(L.kg)} kg. The feed book starts from this count.`;
       return Math.abs(d) < 1 ? `Feed store counted${onDay(D, v)}: ${n0(L.kg)} kg. It matches the book.`
         : `Feed store counted${onDay(D, v)}: ${n0(L.kg)} kg, ${n0(Math.abs(d))} kg ${d < 0 ? 'less' : 'more'} than the book. The farm manager can see it.`;
     },
