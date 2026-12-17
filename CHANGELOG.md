@@ -2,6 +2,18 @@
 
 Desert Pearl Poultry Manager releases, newest first. Versions are `MAJOR.MINOR.PATCH`, shown as `v1.1.0` (see CLAUDE.md, Versions).
 
+## v1.5.0 (17 Dec 2026)
+
+Audit push 1 of 3: figures you can trust (migrations 41, 42 and 43).
+
+- Water meters read in cubic metres: a reading of 3.5 is 3,500 L. The intakes since 5 Dec were worked out again from the readings (the readings are unchanged). The meter form asks in m³, shows the litres and the ml a bird, and asks again outside 50 to 600 ml a bird.
+- The tank: a reading above the tank's size is refused; when as much was drunk since the last reading as it held, the card and alert say Read the tank instead of 0%. The level stops at 100%.
+- The weekly report keeps every finding (cash shortfalls, count differences, deliveries on the way, unbanked cash). Feed per egg and water to feed use only days with both entered, feed eaten per house where it is recorded. A day with no water entry is not a drop. A target of 97% or more gives way to the breed guide. Week on week only against a fully entered week.
+- The server's own texts follow the feed store rule: no negative bags, no order figure, "the feed store needs a count". The first count of the store is labelled the starting count, not a gain.
+- Duplicate warnings: Already entered for House A on 14 Dec at 18:08. Save again? on eggs, feed eaten, the daily house sheet and feed issued; a check when lay would pass 100%.
+- The workbook leaves today out until the day is closed in every tab, shows a blank for a missing count, and fixes the 1st of the month and number formats. Wording fixes across the app.
+- The old record removal function is turned off: corrections go through Correct, which the owner sees.
+
 ## v1.4.1 (16 Dec 2026)
 
 - The feed buffer stops at 0% and 0 bags: a store cannot hold less than nothing. When the book has gone below zero (feed given out with no starting count or delivery recorded), the Feed card says Needs a count, shows how many bags were given out with nothing on the book, and asks for a store count instead of an order figure or days left. The same goes for the feed alert, the weekly report, search, the feed chart and the store forms. The store count still compares with the true book.
