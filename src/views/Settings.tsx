@@ -167,7 +167,7 @@ const FIELDS: [keyof S, string, string][] = [
   ['tray_c', 'Cracked eggs, per tray', 'KES'], ['pc_c', 'Cracked eggs, loose', 'KES each'], ['pc_j', 'Jumbo / double yolk', 'KES each'],
   ['feed_buffer_bags', 'Feed buffer (weekly need)', 'bags'], ['bag_kg', 'Feed bag size', 'kg'], ['bag_price', 'Feed price per bag', 'KES'],
   ['tank_capacity_l', 'Water tank size', 'L'], ['water_drop_pct', 'Water drop alert', '%'], ['water_ratio_min', 'Water per kg feed, lowest normal', 'L'], ['water_ratio_max', 'Water per kg feed, highest normal', 'L'],
-  ['unbanked_max', 'Unbanked cash limit', 'KES'], ['cash_tol', 'Cash variance alert', 'KES'], ['break_tol', 'Breakage tolerance', '%'], ['lay_drop_pts', 'Lay rate drop alert', 'points'],
+  ['unbanked_max', 'Unbanked cash limit', 'KES'], ['cash_tol', 'Alert when cash is short or over by', 'KES'], ['break_tol', 'Breakage tolerance', '%'], ['lay_drop_pts', 'Lay rate drop alert', 'points'],
 ];
 /** The farm owner sets the prices and the cash limits; the farm's working thresholds are the farm manager's (8 Dec 2026). */
 const OWNER_FIELDS = new Set<keyof S>(['tray_n', 'pc_n', 'tray_c', 'pc_c', 'pc_j', 'bag_price', 'unbanked_max', 'cash_tol']);

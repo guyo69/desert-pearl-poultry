@@ -34,7 +34,7 @@ export function Overview({ D, go, version }: ViewProps) {
   // every figure opens its detail, which grows out of the card (4 Dec 2026)
   const open = (d: Detail) => ui.openPanel(d.title, d.body);
   return <>
-    <div className="sample"><div><h2>{dlabel(D.today)}</h2><div className="muted">{D.me.role === 'owner' ? 'All five sales points' : 'Central Farm and sales points'} · {n0(hensNow(D))} hens</div></div></div>
+    <div className="sample"><div><h2>{dlabel(D.today)}</h2><div className="muted">{D.me.role === 'owner' ? 'All sales points' : 'Central Farm and sales points'} · {n0(hensNow(D))} hens</div></div></div>
     {D.me.role === 'owner' && <RemindersNudge D={D} />}
     <div className="kpis" data-tip="today">
       <Kpi label="Eggs collected today" value={eggs(cT)} sub={`Yesterday ${eggs(cY)}`} onOpen={() => open(eggsDetail(D))} />
@@ -156,8 +156,8 @@ export function Money({ D }: ViewProps) {
           {open !== 0 && <div><span>± Opening balances entered</span><span>{kes(open)}</span></div>}
           <div><span>+ Egg sales (cash, Till, Paybill)</span><span>{kes(sales)}</span></div>
           {credPaid !== 0 && <div><span>+ Credit paid by customers</span><span>{kes(credPaid)}</span></div>}
-          <div><span>− Expenses paid</span><span>{kes(-exp)}</span></div>
-          <div><span>− M-Pesa and bank charges</span><span>{kes(-fees)}</span></div>
+          <div><span>− Expenses paid</span><span>{kes(exp)}</span></div>
+          <div><span>− M-Pesa and bank charges</span><span>{kes(fees)}</span></div>
           <div><span>± Cash count variances</span><span>{kes(vari)}</span></div>
           <div><span>Transfers between accounts (net)</span><span>{kes(net)}</span></div>
           <div className="tot"><span>Expected funds</span><span>{kes(expected)}</span></div>

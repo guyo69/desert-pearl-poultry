@@ -182,7 +182,8 @@ end $$;
 -- ---------- 12. corrections and privileges ----------
 -- corrections are owner-only and the owner is view-only, so the trigger is lifted for this check
 alter table public.stock_adj disable trigger owner_view_only;
-set role authenticated;
+-- rpc_void runs only from the database console since migration 43 (16 Dec 2026), so this check runs there
+reset role;
 select t_as('00000000-0000-0000-0000-000000000001');
 do $$ declare x bigint; st0 record; begin
   select id into x from stock_adj where party = 'Mama Wanjiku (credit)';

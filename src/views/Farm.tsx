@@ -165,7 +165,7 @@ export function Health({ D }: ViewProps) {
   const W = range(addDays(D.today, -7), addDays(D.today, -1)), M = range(addDays(D.today, -30), D.today);
   const done = async (id: number, v: boolean) => { try { await rpc('rpc_schedule_done', { p_id: id, p_done: v }); ui.toast(v ? 'Marked done.' : 'Marked not done.'); } catch (e) { ui.toast((e as Error).message); } };
   return <>
-    <Card title="Flock health" aside={canEnter(D) ? <button className="lnk" onClick={() => ui.openForm(mortForm(D))}><Icon name="bird" />Record mortality</button> : undefined}><WideTable hint="Swipe the table for water and deaths"><table>
+    <Card title="Flock health" aside={canEnter(D) ? <button className="lnk" onClick={() => ui.openForm(mortForm(D))}><Icon name="bird" />Record deaths</button> : undefined}><WideTable hint="Swipe the table for water and deaths"><table>
       <thead><tr><th>House</th><th>Hens</th><th>Age</th><th>Lay 7d</th><th>Expected</th><th>Water/bird</th><th>Deaths 30d</th></tr></thead>
       <tbody>{D.houses.filter((h) => h.birds_at_start > 0).map((h) => { const lay = layRate(D, W, h.id), hens = hensNow(D, h.id), wpb = hens ? (waterOn(D, W, h.id) / 7 / hens) * 1000 : NaN;
         return <tr key={h.id} {...rowTap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body))}><td>{h.name}</td><td>{n0(hens)}</td><td>{houseAge(D, h)} wks</td>

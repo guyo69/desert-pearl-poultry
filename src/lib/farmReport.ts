@@ -96,6 +96,10 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
     });
   }
   const rowsOf = (id: string) => b.rows.filter((x) => x.loc === id && !covered(x.d));
+  // today stays out of every tab until the place closes the day (16 Dec 2026, v1.5.0): the Summary, the outlet tabs,
+  // the Location Breakdown and Outlet Sales & Revenue then agree (the van has no counts, so its day is always in)
+  const filled = (x: BookRow) => dayLine(x, b.today, TRAY, isVan(x.loc)).state === 'filled';
+  const stillOpen = (loc: string, d: string) => b.rows.some((x) => x.loc === loc && x.d === d && dayLine(x, b.today, TRAY, isVan(loc)).state === 'waiting');
   for (const id of order) {
     for (const x of rowsOf(id)) {
       const dl = dayLine(x, b.today, TRAY, isVan(id));
@@ -143,8 +147,8 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
     const last = lb.length;
     block.set(id, [first, last]);
     const sum = (k: number, s: number) => f(`SUM(${col(k)}${first}:${col(k)}${last})`, lines.get(id)!.reduce((a, l) => a + [0, 0, 0, 0, l.inT ?? 0, l.inE, l.sales, l.out, l.dmg][k], 0), s);
-    lb.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), c('—', R.totText), sum(4, R.tot2), sum(5, R.tot2), sum(6, isFarm(id) ? R.tot00 : R.tot2),
-      sum(7, R.tot2), sum(8, R.tot2), c('—', R.totText), c('—', R.totText), c('—', R.totText), c('—', R.totText), c('—', R.totText)]);
+    lb.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), c(null, R.totText), sum(4, R.tot2), sum(5, R.tot2), sum(6, isFarm(id) ? R.tot00 : R.tot2),
+      sum(7, R.tot2), sum(8, R.tot2), c(null, R.totText), c(null, R.totText), c(null, R.totText), c(null, R.totText), c(null, R.totText)]);
     lbHeights[lb.length] = 22;
   });
   const lineAt = (id: string, d: string) => lines.get(id)!.find((l) => l.d === d);
@@ -159,7 +163,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   const salesPaper = P('sales', 1);
   const salesLines: { d: string; loc: string; cells: Val[]; paper: boolean }[] = salesPaper.filter((p) => p.loc).map((p) => ({ d: p.d!, loc: p.loc!, cells: p.cells, paper: true }));
   for (const id of order) for (const x of rowsOf(id)) {
-    if (!x.sales) continue;
+    if (!x.sales || !filled(x)) continue;
     salesLines.push({ d: x.d, loc: id, paper: false, cells: [ddmm(x.d), shortOf(id), x.sold / TRAY, x.cash, x.till, x.paybill, x.credit, null,
       `${x.sales} sale${x.sales === 1 ? '' : 's'} entered in the app${x.value === 0 ? ', no money taken' : ''}${x.imported ? ' (from the paper book)' : ''}`] });
   }
@@ -181,7 +185,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   }
   const sLast = os.length;
   const colSum = (k: number) => salesLines.reduce((a, s) => a + (k === 7 ? num(s.cells[3]) + num(s.cells[4]) + num(s.cells[5]) + num(s.cells[6]) : num(s.cells[k])), 0);
-  os.push([c('Total', R.totText), c('—', R.totText), ...[2, 3, 4, 5, 6, 7].map((k) => f(`SUM(${col(k)}${sFirst}:${col(k)}${sLast})`, colSum(k), k === 2 ? R.tot00 : R.tot0)), c('—', R.totText)]);
+  os.push([c('Total', R.totText), c(null, R.totText), ...[2, 3, 4, 5, 6, 7].map((k) => f(`SUM(${col(k)}${sFirst}:${col(k)}${sLast})`, colSum(k), k === 2 ? R.tot00 : R.tot0)), c(null, R.totText)]);
   os.push([]);
   os.push([c('2. Cumulative Collections by Channel & Payment Mode', R.sect)]);
   os.push(heads(['Outlet / Channel', 'Cash (KSh)', 'M-Pesa (KSh)', 'Paybill (KSh)', 'Credit (KSh)', 'Recorded Collections (KSh)', 'Share of Total (%)']));
@@ -221,11 +225,11 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   const cs: Row[] = [];
   const farmDays = (lines.get('FARM') ?? []).map((l) => l.d);
   const lastDay = allDays[allDays.length - 1] ?? b.to;
-  cs.push([c('TUALA FARM — CONSOLIDATED EGG STOCK & PAYMENT SUMMARY', R.title)]);
+  cs.push([c('TUALA FARM: CONSOLIDATED EGG STOCK AND PAYMENT SUMMARY', R.title)]);
   cs.push([c(`Period: ${allDays.length ? ddmm(allDays[0]) : ''} – ${ddmm(lastDay)}${farmDays.length ? ` (Farm updated through ${ddmm(farmDays[farmDays.length - 1])})` : ''} | Cracked Rate: KSh ${oc}/tray (Outlets) & KSh ${fc}/tray (Farm).`, R.sub)]);
   cs.push([]);
-  cs.push([c('1. Daily Combined Stock Totals (Trays)', R.sect)]);
-  cs.push(heads(['Date', 'Total Opening (Trays)', 'Opening Loose (Eggs)', 'Farm Produced (Trays)', 'Shop / Mobile Receipts (Trays)', 'Total Sales (Trays)',
+  cs.push([c('1. Daily Combined Stock Totals (Trays): Places that entered that day', R.sect)]);
+  cs.push(heads(['Date (places that entered that day)', 'Total Opening (Trays)', 'Opening Loose (Eggs)', 'Farm Produced (Trays)', 'Shop / Mobile Receipts (Trays)', 'Total Sales (Trays)',
     'Transfers Out (Trays)', 'Damaged / Loss / Kit (Trays)', 'Total Closing (Trays)', 'Closing Loose (Eggs)']));
   const csHeights: Record<number, number> = { [cs.length]: 26 };
   const dFirst = cs.length + 1;
@@ -233,6 +237,9 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
     const refs = ids.map((id) => `${q(LB)}!${k}${at.get(`${id}|${d}`)}`);
     return refs.length ? f(refs.join('+'), ids.reduce((a, id) => a + val(id), 0), s) : c(0, s);
   };
+  /** the day's closing total, blank when any place that day has no closing count (a missing count is not 0) */
+  const closeRef = (k: string, ids: string[], d: string, val: (id: string) => number) =>
+    ids.length && ids.every((id) => lineAt(id, d)!.closeT != null) ? ref(k, ids, d, val, R.n2) : c(null, R.n2);
   for (const d of sumDays) {
     const ids = active.filter((id) => at.has(`${id}|${d}`));
     const farm = ids.filter(isFarm), rest = ids.filter((id) => !isFarm(id));
@@ -243,13 +250,14 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
       ref('C', ids, d, (id) => opsVal(id, d), R.n2), ref('D', ids, d, (id) => L(id).opsE, R.n2),
       ref('E', farm, d, (id) => L(id).inT ?? 0, R.n2), ref('E', rest, d, (id) => L(id).inT ?? 0, R.n2),
       ref('G', ids, d, (id) => L(id).sales, R.n00), ref('H', ids, d, (id) => L(id).out, R.n2), ref('I', ids, d, (id) => L(id).dmg, R.n2),
-      ref('J', ids, d, (id) => L(id).closeT ?? 0, R.n2), ref('K', ids, d, (id) => L(id).closeE ?? 0, R.n2)]);
+      closeRef('J', ids, d, (id) => L(id).closeT ?? 0), closeRef('K', ids, d, (id) => L(id).closeE ?? 0)]);
     csHeights[cs.length] = 22;
   }
   const dLast = cs.length;
   const dsum = (k: number) => f(`SUM(${col(k)}${dFirst}:${col(k)}${dLast})`, cs.slice(dFirst - 1, dLast).reduce((a, x) => a + num((x[k] as Cell).v), 0), k === 5 ? R.tot00 : R.tot2);
-  cs.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), dsum(3), dsum(4), dsum(5), dsum(6), dsum(7), c('—', R.totText), c('—', R.totText)]);
-  cs.push([]);
+  cs.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), dsum(3), dsum(4), dsum(5), dsum(6), dsum(7), c(null, R.totText), c(null, R.totText)]);
+  // in place of the blank row, so every row below keeps its place (16 Dec 2026, v1.5.0)
+  cs.push([c('Each day adds up only the places that entered that day, named after the date. Places with nothing entered, and eggs on the way between places, are not in these totals. A closing total is blank when a place that day has no closing count.', R.sub)]);
   const sumSpan = lbSpan;
   cs.push([c(`2. Cumulative Stock Summary by Location & Mobile (${sumSpan})`, R.sect)]);
   cs.push(heads(['Location / Channel', 'Manager / Notes', 'Starting Ops (Trays)', 'Total Produced / Received (Trays)', 'Total Sales (Trays)',
@@ -274,7 +282,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   }
   const lLast = cs.length;
   const lsum = (k: number) => f(`SUM(${col(k)}${lFirst}:${col(k)}${lLast})`, cs.slice(lFirst - 1, lLast).reduce((a, x) => a + num((x[k] as Cell).v), 0), k === 4 ? R.tot00 : R.tot2);
-  cs.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), lsum(3), lsum(4), lsum(5), lsum(6), c('—', R.totText)]);
+  cs.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), lsum(3), lsum(4), lsum(5), lsum(6), c(null, R.totText)]);
   cs.push([]);
   cs.push([c(`3. Consolidated Collections by Channel & Payment Mode (${sumSpan})`, R.sect)]);
   cs.push(heads(['Payment Channel', 'Cash (KSh)', 'M-Pesa (KSh)', 'Paybill (KSh)', 'Credit (KSh)', 'Total Collections (KSh)', 'Share of Collections (%)']));
@@ -316,7 +324,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   const kFirst = cr.length + 1;
   // rep: what was taken for the cracked eggs; null when they were sold inside a sale with other eggs, so it is not known
   const crRows: { tier: string; trays: number; rep: number | null; cells: Val[] }[] = P('cracked', 2).map((p) => ({ tier: String(p.cells[2]), trays: num(p.cells[3]), rep: num(p.cells[6]), cells: p.cells }));
-  for (const x of r.cracked.filter((y) => !covered(y.d))) {
+  for (const x of r.cracked.filter((y) => !covered(y.d) && !stillOpen(y.loc, y.d))) {
     const tier = isFarm(x.loc) ? 'Farm' : 'Outlet';
     crRows.push({ tier, trays: x.eggs / TRAY, rep: x.mixed ? null : x.value ?? 0, cells: [ddmm(x.d), shortOf(x.loc), tier, x.eggs / TRAY, null, null, null, null,
       x.mixed ? `${x.eggs} cracked eggs, sold in ${x.mixed} sale${x.mixed === 1 ? '' : 's'} together with other eggs, so the price of the cracked eggs alone is not recorded` : `${x.eggs} cracked eggs sold, as entered in the app`] });
@@ -329,9 +337,9 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   }
   const kLast = cr.length;
   const kSum = (k: number, v: number, s: number) => f(`SUM(${col(k)}${kFirst}:${col(k)}${kLast})`, v, s);
-  cr.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), kSum(3, crRows.reduce((a, x) => a + x.trays, 0), R.tot00), c('—', R.totText),
+  cr.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), kSum(3, crRows.reduce((a, x) => a + x.trays, 0), R.tot00), c(null, R.totText),
     kSum(5, crRows.reduce((a, x) => a + x.trays * (x.tier === 'Farm' ? fc : oc), 0), R.tot0), kSum(6, crRows.reduce((a, x) => a + (x.rep ?? 0), 0), R.tot0),
-    kSum(7, crRows.reduce((a, x) => a + (x.rep == null ? 0 : x.trays * (x.tier === 'Farm' ? fc : oc) - x.rep), 0), R.tot0), c('—', R.totText)]);
+    kSum(7, crRows.reduce((a, x) => a + (x.rep == null ? 0 : x.trays * (x.tier === 'Farm' ? fc : oc) - x.rep), 0), R.tot0), c(null, R.totText)]);
 
   // ---- Transfers & Reconciliation
   const tr: Row[] = [];
@@ -353,9 +361,9 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
     trHeights[tr.length] = 22;
   }
   const tLast = tr.length;
-  tr.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), c('—', R.totText),
+  tr.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), c(null, R.totText),
     f(`SUM(E${tFirst}:E${tLast})`, tRows.reduce((a, v) => a + num(v[4]), 0), R.tot2), f(`SUM(F${tFirst}:F${tLast})`, tRows.reduce((a, v) => a + num(v[5]), 0), R.tot2),
-    c('—', R.totText), c('—', R.totText)]);
+    c(null, R.totText), c(null, R.totText)]);
   tr.push([]);
   tr.push([c('2. Stock, Pricing & Payment Variance Audit Log', R.sect)]);
   tr.push(heads(['Date', 'Location / Channel', 'Manager / Notes', 'Reported Value', 'Expected / Benchmark', 'Variance', 'Explanation']));
@@ -408,7 +416,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
   }
   secs.forEach((s, i) => {
     hs.push([]);
-    hs.push([c(`${i + 1}. ${s.kind === 1 ? 'Bird Stock, Laying %, Feed & Water' : 'Egg Grading Breakdown'} — ${ddmm(s.d)}`, R.sect)]);
+    hs.push([c(`${i + 1}. ${s.kind === 1 ? 'Bird Stock, Laying %, Feed & Water' : 'Egg Grading Breakdown'}, ${ddmm(s.d)}`, R.sect)]);
     if (s.kind === 1) {
       hs.push(heads(['Date', 'House', 'Age (Days)', 'Opening Birds (OPS)', 'Mortality (MORT)', 'Closing Birds (CLS)', 'Eggs Produced (PRO, pcs)', 'Eggs Produced (Trays)', 'Laying % (PRO/OPS)', 'Feed (kg)', 'Water (L)']));
       hHeights[hs.length] = 26;
@@ -421,7 +429,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
       }
       const z = hs.length, S = (k: number) => s.rows.reduce((acc, v) => acc + num(v[k]), 0);
       const ops = S(3), pro = S(6);
-      hs.push([c('Total', R.totText), c('—', R.totText), c('—', R.totText), f(`SUM(D${a}:D${z})`, ops, R.tot2), f(`SUM(E${a}:E${z})`, S(4), R.tot2),
+      hs.push([c('Total', R.totText), c(null, R.totText), c(null, R.totText), f(`SUM(D${a}:D${z})`, ops, R.tot2), f(`SUM(E${a}:E${z})`, S(4), R.tot2),
         f(`SUM(F${a}:F${z})`, ops - S(4), R.tot2), f(`SUM(G${a}:G${z})`, pro, R.tot2), f(`SUM(H${a}:H${z})`, pro / TRAY, R.tot00),
         f(`G${z + 1}/D${z + 1}`, ops ? pro / ops : 0, R.totPct), f(`SUM(J${a}:J${z})`, S(9), R.tot2), f(`SUM(K${a}:K${z})`, S(10), R.tot2)]);
     } else {
@@ -435,7 +443,7 @@ export function farmSheets(b: MonthBook, r: FarmReport): Sheet[] {
         hHeights[n] = 22;
       }
       const z = hs.length, S = (k: number) => s.rows.reduce((acc, v) => acc + num(v[k]), 0), tot = [2, 3, 4, 5, 6].reduce((acc, k) => acc + S(k), 0);
-      hs.push([c('Total', R.totText), c('—', R.totText), ...[2, 3, 4, 5, 6].map((k) => f(`SUM(${col(k)}${a}:${col(k)}${z})`, S(k), R.tot2)),
+      hs.push([c('Total', R.totText), c(null, R.totText), ...[2, 3, 4, 5, 6].map((k) => f(`SUM(${col(k)}${a}:${col(k)}${z})`, S(k), R.tot2)),
         f(`SUM(H${a}:H${z})`, tot, R.tot2), f(`SUM(I${a}:I${z})`, tot / TRAY, R.tot00), f(`SUM(J${a}:J${z})`, (S(5) / TRAY) * fc, R.tot00)]);
     }
   });

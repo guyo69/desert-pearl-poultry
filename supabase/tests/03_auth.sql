@@ -29,6 +29,10 @@ do $$ declare bad text; begin
   select string_agg(p.proname, ', ') into bad from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname like 'rpc\_%' and p.prosrc not like '%\_require(%';
   assert bad is null, 'rpc without _require: ' || bad;
+  -- the old Correct stays turned off (migration 43): it voided records with no trail the owner sees
+  assert not has_function_privilege('authenticated', 'public.rpc_void(text,bigint,text)', 'execute'), 'rpc_void runs for authenticated';
+  assert not has_function_privilege('anon', 'public.rpc_void(text,bigint,text)', 'execute'), 'rpc_void runs for anon';
+  assert not has_function_privilege('service_role', 'public.rpc_void(text,bigint,text)', 'execute'), 'rpc_void runs for service_role';
   -- no app role can read the security tables or write any table
   select string_agg(c.relname, ', ') into bad from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'public' and c.relkind = 'r'

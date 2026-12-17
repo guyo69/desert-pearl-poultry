@@ -17,6 +17,8 @@ vi.mock('../src/lib/api', () => ({
     return {};
   }),
   staffAdmin: vi.fn(),
+  loadActivity: vi.fn(async () => []),
+  QueuedError: class QueuedError extends Error {},
 }));
 const F = await import('../src/forms/forms');
 
@@ -46,7 +48,10 @@ describe('bags of each size', () => {
     await expect(submit(F.storeFeedInForm(store), { b1: 3 })).rejects.toThrow('Enter the kg in each bag on line 1');
   });
   it('issues feed in bags with loose kg', async () => {
-    await submit(F.storeFeedIssueForm(store), { b1: 2, k1: 70, loose: 5 });
+    // the fixture's store already issued feed today, so the form asks first (16 Dec 2026, v1.5.0)
+    await expect(submit(F.storeFeedIssueForm(store), { b1: 2, k1: 70, loose: 5 })).rejects.toThrow('already issued');
+    expect(calls).toHaveLength(0);
+    await submit(F.storeFeedIssueForm(store), { b1: 2, k1: 70, loose: 5, again: 'yes' });
     expect(calls[0].args.p).toMatchObject({ lines: [{ bags: 2, kg_per_bag: 70 }], loose_kg: 5 });
   });
   it('counts the feed store, and an empty count must say 0', async () => {
@@ -122,3 +127,49 @@ describe('the production clerk', () => {
     expect(calls[0].args.p).toEqual({ medicine: med.id, qty: 2, note: null });
   });
 });
+
+describe('already entered, and a lay rate above 100% (16 Dec 2026, v1.5.0)', () => {
+  it('words the question with the house, the day, the time and the figure', () => {
+    expect(F.alreadyText('House A', '2026-12-14', [{ at: '2026-12-14T15:08:00Z', what: '775 kg' }], '775 kg')).toBe('Already entered for House A on 14 Dec at 18:08: 775 kg.');
+    expect(F.alreadyText('House A', '2026-12-03', [{ at: '2026-12-03T07:15:00Z', what: '775 kg' }, { at: '2026-12-03T15:06:00Z', what: '775 kg' }], '1,550 kg'))
+      .toBe('Already entered for House A on 3 Dec: 775 kg at 10:15 and 775 kg at 18:06.');
+    // offline, or before the records answer: the day's figure without a time
+    expect(F.alreadyText('House B', '2026-12-14', [], '156 tr 6 pc')).toBe('Already entered for House B on 14 Dec: 156 tr 6 pc.');
+    expect(F.alreadyText('', '2026-12-14', [{ at: '2026-12-14T15:13:00Z', what: '2,150 kg' }], '2,150 kg', 'issued')).toBe('Already issued on 14 Dec at 18:13: 2,150 kg.');
+  });
+  it('asks before a second egg collection for the same house and day', async () => {
+    // House A already has 112 eggs today in the fixture
+    await expect(submit(F.collectForm(C), { house: 'A', n: 60 })).rejects.toThrow('already entered');
+    expect(calls).toHaveLength(0);
+    await submit(F.collectForm(C), { house: 'A', n: 60, again: 'yes' });
+    expect(calls[0].fn).toBe('rpc_collect_eggs');
+  });
+  it('asks the person to check a lay rate above 100%', async () => {
+    // 112 already + 150 = 262 eggs from 222 hens
+    expect(F.layAbove(C, 'A', C.today, 150)).toMatchObject({ laid: 262, hens: 222 });
+    expect(F.layAbove(C, 'A', C.today, 60)).toBeNull();
+    await expect(submit(F.collectForm(C), { house: 'A', n: 150, again: 'yes' })).rejects.toThrow('above 100%');
+    await submit(F.collectForm(C), { house: 'A', n: 150, again: 'yes', high: 'yes' });
+    expect(calls).toHaveLength(1);
+  });
+  it('remembers what it saved, so Add another asks too', async () => {
+    const f = F.collectForm(M), day = '2026-09-01';          // nothing entered that day
+    await submit(f, { date: day, house: 'B', n: 100 });
+    await expect(submit(f, { date: day, house: 'B', n: 100 })).rejects.toThrow('already entered');
+    await submit(f, { date: day, house: 'A', n: 100 });       // another house is fine
+    expect(calls).toHaveLength(2);
+  });
+  it('asks before feed eaten is entered twice for a house', async () => {
+    const D = { ...C, feed_houses: [{ d: C.today, house_id: 'A', issued: 0, eaten: 775 }] } as Dashboard;
+    await expect(submit(F.feedEatenForm(D), { b_A: 15.5 })).rejects.toThrow('already entered');
+    await submit(F.feedEatenForm(D), { b_B: 27.5 });          // House B has nothing yet
+    await submit(F.feedEatenForm(D), { b_A: 15.5, again: 'yes' });
+    expect(calls.map((c) => c.fn)).toEqual(['rpc_feed_eaten', 'rpc_feed_eaten']);
+  });
+  it('asks on the daily house sheet too', async () => {
+    await expect(submit(F.houseDayForm(C), { A_n: 30 })).rejects.toThrow('already entered');
+    await submit(F.houseDayForm(C), { A_n: 30, again: 'yes' });
+    expect(calls[0].fn).toBe('rpc_house_day');
+  });
+});
+
