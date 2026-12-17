@@ -145,10 +145,29 @@ export function TankCard({ D, actions, onOpen }: { D: Dashboard; actions?: React
     <section className="card"><div className="card-h" style={{ margin: 0 }}><div><h3>Water tank</h3><div className="muted" style={{ fontSize: 13.5 }}>No reading yet. Record the tank level to start tracking.</div></div>{actions}</div></section>
   );
   const b = band(t.level);
+  const read = `Water tank · read ${dshort(t.at.slice(0, 10)) === dshort(D.today) ? `today ${timeOf(t.at)}` : dshort(t.at.slice(0, 10))}`;
+  // more drunk since the last reading than the reading (16 Dec 2026): the tank was refilled without a reading, so no level is shown
+  if (t.needsReading) return (
+    <section {...tap(onOpen, 'Water tank: open the water screen', 'card feed')} aria-label={onOpen ? undefined : 'Water tank'}>
+      <div className="head">
+        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>{read}{onOpen && <Opens />}</div>
+          <div className="bigpct" style={{ color: 'var(--ink-watch)', fontSize: 32 }}>Read the tank</div>
+          <div className="kg">Last reading {n0(t.reading)} L of {n0(t.cap)} L</div>
+          <div className="muted" style={{ fontSize: 12.5 }}>{n0(t.drunk)} L drunk since, as much as the reading or more</div></div>
+        <span className="chip sev-amber"><span className="dot" />Needs a reading</span>
+      </div>
+      <div className="facts">
+        <div><b>{n0(t.drunk)} L</b><span>drunk since the last reading</span></div>
+        <div><b>{n0(t.daily)} L</b><span>average daily intake</span></div>
+        <div><b>Read the tank</b><span>it was probably refilled without a reading</span></div>
+      </div>
+      {actions && <div className="row-btns" style={{ marginTop: 14 }}>{actions}</div>}
+    </section>
+  );
   return (
     <section {...tap(onOpen, 'Water tank: open the water screen', 'card feed')} aria-label={onOpen ? undefined : 'Water tank'}>
       <div className="head">
-        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Water tank · read {dshort(t.at.slice(0, 10)) === dshort(D.today) ? `today ${timeOf(t.at)}` : dshort(t.at.slice(0, 10))}{onOpen && <Opens />}</div>
+        <div><div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>{read}{onOpen && <Opens />}</div>
           <div className="bigpct" style={{ color: `var(${ink(b.color)})` }}>{pct(t.level, 0)}</div>
           <div className="kg">{n0(t.litres)} L of {n0(t.cap)} L</div>
           {t.drunk > 0 && <div className="muted" style={{ fontSize: 12.5 }}>Reading {n0(t.reading)} L, less {n0(t.drunk)} L drunk since</div>}</div>

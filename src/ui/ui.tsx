@@ -14,7 +14,8 @@ export type Field =
   | { type: 'pair'; fields: Field[] }
   /** Fields shown only while show(values) is true (e.g. "new item" details). */
   | { type: 'group'; show: (v: V) => boolean; fields: Field[] }
-  | { type: 'note'; text: ReactNode }
+  /** A note; a function gets the answers so far (16 Dec 2026: "That is 41 ml a bird"). */
+  | { type: 'note'; text: ReactNode | ((v: V) => ReactNode) }
   /** "Same as yesterday" (11 Dec 2026): one tap copies figures that repeat day to day into the boxes,
    *  which stay editable. Hidden when there is nothing to copy. Never used on counts, which stay blind. */
   | { type: 'fill'; fill: (v: V) => { label: string; detail: string; values: V } | null }
@@ -126,7 +127,7 @@ function FieldView({ f, v, set, big, jump }: { f: Field; v: V; set: (p: V) => vo
     case 'group': return f.show(v) ? <>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</> : null;
     case 'step': return <>{big ? <h3 className="step-q">{f.title}</h3> : f.head ? <h4 className="fld-h">{f.title}</h4> : null}{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</>;
     case 'pair': return <div className={big ? 'pair-big' : 'pair'}>{f.fields.map((x, i) => <FieldView key={i} f={x} v={v} set={set} big={big} />)}</div>;
-    case 'note': return <div className="calc">{f.text}</div>;
+    case 'note': return <div className="calc">{typeof f.text === 'function' ? f.text(v) : f.text}</div>;
     case 'fill': { const x = f.fill(v); if (!x) return null;
       const same = Object.entries(x.values).every(([k, val]) => String(v[k]) === String(val));
       return <button type="button" className={`fill${same ? ' on' : ''}`} aria-pressed={same} onClick={() => { set(x.values); jump?.(); }}>

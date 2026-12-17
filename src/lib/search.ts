@@ -6,7 +6,7 @@
 // holds the golden queries that must keep working.
 import { addDays, dlabel, eggs, kes, n0, pct } from './format';
 import { whoFor, FAQS, TASKS, type Who } from './help';
-import { balance, canEnter, cashAcc, feedInfo, houseAge, layRate, millInfo, produced, deaths, salesOn, stockNow, tankInfo, tot, totalFunds } from './metrics';
+import { balance, canEnter, cashAcc, feedInfo, houseAge, layRate, millInfo, produced, deaths, salesOn, stockNow, tankInfo, tankLine, tot, totalFunds } from './metrics';
 import type { Dashboard } from './types';
 
 // ---------------------------------------------------------------------------- what search can open
@@ -154,7 +154,7 @@ export function catalog(D: Dashboard, tabs: TabLite[]): Entry[] {
     const dw = deaths(D, days7);
     push({ key: 'q:deaths', group: 'Answer', title: `${n0(deaths(D, [D.today]))} deaths today`, sub: `${n0(dw)} in the last 7 days`, crumb: 'Flock health', icon: 'syringe', terms: 'deaths dead died mortality today week', boost: 0.8, go: { kind: 'go', tab: 'health', section: 'Flock health' } });
     const t = tankInfo(D);
-    if (t) push({ key: 'q:tank', group: 'Answer', title: `Tank at ${pct(t.level, 0)}`, sub: `${n0(t.litres)} L of ${n0(t.cap)} L${t.cover != null ? `, about ${n0(t.cover)} days` : ''}`, crumb: 'Water › Tank level', icon: 'drop', terms: 'tank water level left litres', boost: 1, go: { kind: 'go', tab: 'water', section: 'Tank level' } });
+    if (t) push({ key: 'q:tank', group: 'Answer', title: tankLine(t), sub: t.needsReading ? `${n0(t.drunk)} L drunk since the last reading of ${n0(t.reading)} L` : `${n0(t.litres)} L of ${n0(t.cap)} L${t.cover != null ? `, about ${n0(t.cover)} days` : ''}`, crumb: 'Water › Tank level', icon: 'drop', terms: 'tank water level left litres', boost: 1, go: { kind: 'go', tab: 'water', section: 'Tank level' } });
   }
   if (farm || who === 'store') {
     const f = feedInfo(D);

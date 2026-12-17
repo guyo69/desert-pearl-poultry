@@ -162,6 +162,9 @@ do $$ begin
 end $$;
 
 -- ---------- 5. water meters ----------
+-- a meter in litres (since 16 Dec 2026 a house's meter is in m³ unless set to litres; 29_water_units.sql covers m³)
+reset role;
+update houses set meter_unit = 'l' where id = 'A';
 set role authenticated;
 select t_as('00000000-0000-0000-0000-000000000003');
 select rpc_water_meter('A', 10000) ->> 'started';

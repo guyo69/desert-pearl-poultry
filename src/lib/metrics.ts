@@ -167,13 +167,52 @@ export function waterOn(D: Dashboard, days: string[], house?: string) {
   const set = new Set(days);
   return sum(D.water_daily.filter((r) => set.has(r.d) && (!house || r.house_id === house)), (r) => r.litres);
 }
+/**
+ * The water tank: the last reading less the water drunk since (3 Nov 2026).
+ * Since 16 Dec 2026 the level stops at 100% (a reading above the tank's size is
+ * refused), and when the water drunk since the last reading is as much as the
+ * reading or more, the tank was almost certainly refilled without a reading:
+ * `needsReading` is true and no level, days left or litres to fill are given until
+ * the tank is read (as the feed card's "Needs a count").
+ */
 export function tankInfo(D: Dashboard) {
   const cap = D.settings.tank_capacity_l;
   if (!D.tank) return null;
-  const level = D.tank.litres / cap, last7 = range(addDays(D.today, -7), addDays(D.today, -1));
+  const reading = +(D.tank.reading ?? D.tank.litres), drunk = +(D.tank.drunk_since ?? 0);
+  const needsReading = drunk > 0 && drunk >= reading;
+  const litres = needsReading ? 0 : Math.min(cap, Math.max(0, +D.tank.litres));
+  const level = litres / cap, last7 = range(addDays(D.today, -7), addDays(D.today, -1));
   const daily = waterOn(D, last7) / 7;
-  return { litres: D.tank.litres, reading: D.tank.reading ?? D.tank.litres, drunk: D.tank.drunk_since ?? 0, readOn: D.tank.d,
-           cap, level, band: band(level), at: D.tank.recorded_at, daily, cover: daily > 0 ? D.tank.litres / daily : null };
+  return { litres, reading, drunk, needsReading, readOn: D.tank.d,
+           cap, level, band: band(level), at: D.tank.recorded_at, daily, cover: !needsReading && daily > 0 ? litres / daily : null };
+}
+/** The tank's state in a few words, for search and the report: "Tank at 46%" or "Read the tank". */
+export const tankLine = (t: NonNullable<ReturnType<typeof tankInfo>>) => (t.needsReading ? 'Read the tank' : `Tank at ${pct(t.level, 0)}`);
+/** Why the tank needs reading, in one sentence (16 Dec 2026). */
+export const tankReadNote = (t: NonNullable<ReturnType<typeof tankInfo>>) =>
+  `${n0(t.drunk)} L drunk since the last reading of ${n0(t.reading)} L on ${dlabel(t.readOn)}, so the tank was probably refilled. Read the tank and record the level.`;
+
+/* ---------------- water meters (16 Dec 2026) ---------------- */
+/** What a house's meter shows: cubic metres (the farm's meters, the default) or litres. */
+export const meterUnit = (D: Dashboard, house: unknown): 'm3' | 'l' => (D.houses.find((h) => h.id === house)?.meter_unit === 'l' ? 'l' : 'm3');
+export const meterSuffix = (u: 'm3' | 'l') => (u === 'l' ? 'L' : 'm³');
+export const meterLitres = (u: 'm3' | 'l', amount: number) => Math.round(amount * (u === 'l' ? 1 : 1000) * 1000) / 1000;
+/** A reading as it shows on the meter: "1,886.5 m³", "13,400 L". */
+export const meterText = (reading: number, u: 'm3' | 'l') => `${(+reading).toLocaleString('en-KE', { maximumFractionDigits: 3 })} ${meterSuffix(u)}`;
+/** Water a bird drinks a day, in ml, outside which a meter reading is asked about again before saving. */
+export const WATER_ML = { min: 50, max: 600 };
+/**
+ * What a new meter reading means: the litres since the house's last reading, the days
+ * they cover (at least one) and the ml a bird a day; `odd` when that is below 50 ml or
+ * above 600 ml. Null with no last reading, a lower reading or a day before the last reading.
+ */
+export function meterIntake(D: Dashboard, house: string, reading: number, day: string) {
+  const m = (D.meters ?? []).find((x) => x.house_id === house);
+  if (!m || !Number.isFinite(reading) || reading < +m.reading || day < m.d) return null;
+  const litres = meterLitres(meterUnit(D, house), reading - +m.reading);
+  const days = Math.max(1, daysBetween(m.d, day)), hens = hensNow(D, house);
+  const ml = hens > 0 ? (litres * 1000) / days / hens : null;
+  return { litres, days, ml, odd: ml != null && (ml < WATER_ML.min || ml > WATER_ML.max) };
 }
 /** Yesterday's intake for a house against its average over the 7 days before. */
 export function waterTrend(D: Dashboard, house: string) {
@@ -257,7 +296,8 @@ export function alerts(D: Dashboard): Alert[] {
     body: `${shortMeds.map((m) => `${m.name} ${n0(+m.stock)} ${m.unit}`).join(', ')}. Check the store's issues and what was confirmed, or ask him to count his medicine.` });
   // water tank
   const t = tankInfo(D);
-  if (t && t.level < 0.75) A.push({ sev: bandSev(t.band), icon: 'drop', to: ['owner', 'manager', 'clerk'],
+  if (t && t.needsReading) A.push({ sev: 'amber', icon: 'tank', to: ['owner', 'manager', 'clerk'], title: 'Read the tank', body: tankReadNote(t) });
+  else if (t && t.level < 0.75) A.push({ sev: bandSev(t.band), icon: 'drop', to: ['owner', 'manager', 'clerk'],
     title: `Water tank ${pct(t.level, 0)} (${t.band.label})`, body: `${n0(t.litres)} of ${n0(t.cap)} L${t.cover != null ? `, about ${t.cover.toFixed(1)} days of drinking water` : ''}. Refill and record the new level.` });
   // water intake per house
   for (const h of D.houses) {
@@ -365,8 +405,8 @@ export function intelligence(D: Dashboard) {
   });
   findings.push({ sev: f.needsCount ? 'amber' : f.band.sev, title: f.needsCount ? 'Feed store needs a count' : `Feed buffer at ${pct(f.level, 0)} (${f.band.label})`,
     text: `${f.needsCount ? `${feedCountNote(f)} The farm uses ${f.dailyBags.toFixed(1)} bags a day.` : `${n0(f.stockBags)} bags in store, using ${f.dailyBags.toFixed(1)} bags a day.`}${f.bags ? ` Order ${f.bags} bags (${kes(f.bags * s.bag_price)}) by ${dlabel(addDays(D.today, Math.max(0, Math.floor(f.cover) - 2)))}.` : ''} Feed cost per tray is ${Number.isFinite(a.costTray) ? kes(a.costTray) : 'not yet known'}${Number.isFinite(margin) ? `, leaving ${kes(margin)} per tray before labour and transport` : ''}.` });
-  findings.push({ sev: waterDrop.length ? 'orange' : t && t.level < 0.5 ? t.band.sev : 'ok', title: `Water: ${n0(a.water)} L drunk last week`,
-    text: `${Number.isFinite(a.ratio) ? `${a.ratio.toFixed(2)} litres per kg of feed (normal ${s.water_ratio_min}–${s.water_ratio_max}). ` : ''}${Number.isFinite(a.waterPerBird) ? `${(a.waterPerBird * 1000).toFixed(0)} ml per bird per day. ` : ''}${t ? `Tank at ${pct(t.level, 0)}.` : 'No tank reading yet.'}` });
+  findings.push({ sev: waterDrop.length ? 'orange' : t && t.needsReading ? 'amber' : t && t.level < 0.5 ? t.band.sev : 'ok', title: `Water: ${n0(a.water)} L drunk last week`,
+    text: `${Number.isFinite(a.ratio) ? `${a.ratio.toFixed(2)} litres per kg of feed (normal ${s.water_ratio_min}–${s.water_ratio_max}). ` : ''}${Number.isFinite(a.waterPerBird) ? `${(a.waterPerBird * 1000).toFixed(0)} ml per bird per day. ` : ''}${t ? (t.needsReading ? 'The tank needs a reading: more water was drunk than the last reading.' : `Tank at ${pct(t.level, 0)}.`) : 'No tank reading yet.'}` });
   if (brk) findings.push({ sev: brk.rate * 100 > s.break_tol ? 'amber' : 'ok', title: `${locName(D, brk.loc)} loses the most eggs`,
     text: `${brk.loss} pieces lost last week, ${pct(brk.rate)} of what it received. Tolerance is ${s.break_tol}%.` });
   if (fall && byValue[0]) findings.push({ sev: fall.chg < -0.05 ? 'amber' : 'ok', title: `${locName(D, fall.loc)} sales ${fall.chg < 0 ? 'down' : 'up'} ${Math.abs(fall.chg * 100).toFixed(1)}%`,

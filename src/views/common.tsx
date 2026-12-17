@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { type CountGaps, type TrailRow, loadActivity, loadCountGaps, loadCountTrail, rpc } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, timeOf } from '../lib/format';
-import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
+import { ITEM_NAME, accName, canEnter, locName, locShort, meterText, meterUnit, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
 import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '../forms/forms';
 import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kindName } from '../lib/corrections';
@@ -110,7 +110,7 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, 
     // 3 Dec 2026: a house's water meter, and the production clerk's medicine
     case 'meter': return { title: `Water meter · ${x.house ?? house(x.house_id)}`,
       sub: [x.litres != null ? `${n0(+x.litres)} L drunk since the last reading` : x.new_meter ? 'New or reset meter: starts it again' : 'First reading: starts the meter', x.note ?? ''].filter(Boolean).join(' · '),
-      end: `${n0(+x.reading)} L` };
+      end: meterText(+x.reading, meterUnit(D, x.house_id)) };
     case 'cmed': return x.kind === 'give'
       ? { title: `${x.medicine} given · ${x.house ?? house(x.house_id)}`, sub: [x.purpose, x.note].filter(Boolean).join(' · ') || 'By the production clerk', end: `${n0(+x.qty)} ${x.unit}` }
       : { title: `${x.medicine} counted by the production clerk`, sub: `${Math.abs(+x.qty) < 0.001 ? 'Matched the record' : `${+x.qty > 0 ? '+' : '−'}${n0(Math.abs(+x.qty))} ${x.unit} against the record`}${x.note ? ` · ${x.note}` : ''}`,

@@ -84,6 +84,19 @@ describe('the production clerk', () => {
     expect(msg).toBe(`${h.name}: 3,400 L drunk since the last reading.`);
     await expect(submit(F.waterMeterForm(C, h.id), {})).rejects.toThrow('Enter the meter reading.');
   });
+  it('asks for the reading in m³ and checks the ml a bird before saving (16 Dec 2026)', async () => {
+    const h = C.houses[0];
+    const D = { ...C, meters: [{ house_id: h.id, id: 1, d: C.today, recorded_at: `${C.today}T06:00:00+03:00`, reading: 1883, new_meter: false }] } as Dashboard;
+    const f = F.waterMeterForm(D, h.id);
+    const label = JSON.stringify(f.fields);
+    expect(label).toContain('Meter reading, as shown on the meter, in m³');
+    expect(label).toContain('"suffix":"m³"');
+    // 7,000 L for a few hundred hens is far above 600 ml a bird: refused until confirmed
+    await expect(submit(f, { r: 1890 })).rejects.toThrow(/^That is [\d,]+ ml a bird\. Check the reading\. Choose Yes, save it if the reading is right\.$/);
+    expect(calls).toHaveLength(0);
+    await submit(f, { r: 1890, oddok: 'yes' });
+    expect(calls[0].args.p_reading).toBe(1890);
+  });
   it('records deaths with a line per cause', async () => {
     await submit(F.mortForm(C), { house: C.houses[1].id, c0: 1, c4: 2, c2: 1 });
     expect(calls[0]).toEqual({ fn: 'rpc_deaths', args: { p_house: C.houses[1].id, p_rows: [{ cause: 'Unknown', birds: 1 }, { cause: 'Weak / culled', birds: 1 }, { cause: 'Injury', birds: 2 }], p_date: null } });

@@ -37,7 +37,7 @@ export const TIPS: Record<Who, Tip[]> = {
     { id: 'clerk.steps', tab: 'home', target: 'steps', title: 'Your farm day, in order', text: 'Work down this list. Each step turns green when it is done.' },
     { id: 'clerk.eggs', tab: 'home', target: 'tile:Egg collection', title: 'Collect and grade', text: 'Normal, cracked, jumbo and damaged, house by house.' },
     { id: 'clerk.counter', tab: 'home', target: 'tile:Record sale', title: 'You run the farm counter', text: 'Record sales, then count at closing, as at an outlet.' },
-    { id: 'clerk.meter', tab: 'home', target: 'tile:Water meter', title: 'Read the water meters', text: 'Litres on each meter. The app works out what was drunk.' },
+    { id: 'clerk.meter', tab: 'home', target: 'tile:Water meter', title: 'Read the water meters', text: 'Copy each meter as shown, in m³. The app works out litres.' },
     { id: 'clerk.dial', tab: '*', target: 'fab', title: 'Your main jobs', text: 'Tap + Record for your main jobs, most used nearest your thumb.' },
     { id: 'clerk.help', tab: '*', target: 'help', title: 'Help is here', text: 'Steps for each job and answers to common questions.' },
   ],
@@ -91,7 +91,7 @@ export const TASKS: Record<Who, Task[]> = {
   clerk: [
     { title: 'Read the water tank', steps: ['First thing in the morning, read the tank level.', 'Record a new reading after every refill.'], action: 'tank', keywords: 'water level morning' },
     { title: 'Confirm what the store issued', steps: ['When feed or medicine from the store reaches you, open it.', 'Enter what actually arrived. Say what happened if less.'], action: 'confirm', keywords: 'feed medicine store arrived' },
-    { title: 'Read the water meters', steps: ['Each house has its own meter. Read it in litres.', 'The app works out the litres drunk since the last reading.', 'The first reading of a meter starts it.'], action: 'water', keywords: 'litres drink meter' },
+    { title: 'Read the water meters', steps: ['Each house has its own meter. Enter the figure as shown on it, in m³ (cubic metres).', 'The app works out the litres drunk since the last reading (1 m³ is 1,000 litres).', 'The first reading of a meter starts it.'], action: 'water', keywords: 'litres drink meter cubic m3' },
     { title: 'Collect and grade the eggs', steps: ['Choose the house.', 'Enter normal, cracked, jumbo and damaged.', 'Or use the Daily house sheet for every house at once.'], action: 'collect', keywords: 'eggs collection grade' },
     { title: 'Feed eaten', steps: ['Choose bags or kilograms.', 'Enter what the birds in each house ate today.', 'The app shows grams a bird and the feed you have left.'], action: 'feed_eaten', keywords: 'feed eaten ate consumption' },
     { title: 'Record deaths', steps: ['Choose the house.', 'Enter the birds that died against each cause, all in one entry.'], action: 'mortality', keywords: 'dead died mortality birds' },

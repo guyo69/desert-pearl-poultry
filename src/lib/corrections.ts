@@ -65,7 +65,7 @@ export function changeLine(c: Pick<Correction, 'kind' | 'old' | 'new' | 'removed
       case 'xfer': return x.status === 'received' ? `${eggs(x, 'sent_')} sent, ${eggs(x, 'recv_')} arrived` : `${eggs(x, 'sent_')} sent`;
       case 'money': return `KES ${Math.round(+x.amount).toLocaleString('en-KE')}`;
       case 'feed': return x.counted != null ? `${Math.round(+x.counted).toLocaleString('en-KE')} kg counted` : `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;
-      case 'meter': return `meter at ${Math.round(+x.reading).toLocaleString('en-KE')} L`;
+      case 'meter': return `meter reading ${(+x.reading).toLocaleString('en-KE', { maximumFractionDigits: 3 })}`;   // as shown on the meter (m³ or L, 16 Dec 2026)
       case 'cmed': return x.kind === 'count' ? `${+x.counted} counted` : `${+x.qty} given`;
       case 'med': case 'supply': return `${+x.qty}`;
       case 'raw': return x.kind === 'count' ? `${Math.round(+x.counted).toLocaleString('en-KE')} kg counted` : `${Math.round(+x.kg).toLocaleString('en-KE')} kg`;

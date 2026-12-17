@@ -3,7 +3,7 @@
 import { ink } from '../ui/widgets';
 import { rpc, staffAdmin } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, waterOn } from '../lib/metrics';
+import { ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, meterIntake, meterLitres, meterText, meterUnit, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, WATER_ML, waterOn } from '../lib/metrics';
 import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import { useUI, type Done, type Field, type FormSpec, type V } from '../ui/ui';
 import { Icon } from '../ui/icons';
@@ -217,7 +217,7 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
       const h = D.houses.find((x) => x.id === v.house), day = dayOf(D, v), t = tankInfo(D);
       const onDayL = waterOn(D, [day], v.house), counts = !!t && (day > t.readOn || day === D.today);
       return <>{h && <Row l={`${h.name} ${day === D.today ? 'today' : `on ${dlabel(day)}`} including this`} r={`${n0(onDayL + (v.l || 0))} L`} />}
-        {t && counts && <Row l="Tank after this" r={`${n0(Math.max(0, t.litres - (v.l || 0)))} L · ${pct(Math.max(0, t.litres - (v.l || 0)) / t.cap, 0)}`} />}</>;
+        {t && counts && !t.needsReading && <Row l="Tank after this" r={`${n0(Math.max(0, t.litres - (v.l || 0)))} L · ${pct(Math.max(0, t.litres - (v.l || 0)) / t.cap, 0)}`} />}</>;
     },
     onSubmit: async (v) => {
       if (v.l <= 0) throw new Error('Enter the litres the birds drank.');
@@ -225,7 +225,7 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
       if (back) return back;
       await rpc('rpc_water', { p_kind: 'intake', p_litres: v.l, p_house: v.house });
       const t = tankInfo(D);
-      return t ? `Water intake saved. Tank now about ${n0(Math.max(0, t.litres - v.l))} L.` : 'Water intake saved.';
+      return t && !t.needsReading ? `Water intake saved. Tank now about ${n0(Math.max(0, t.litres - v.l))} L.` : 'Water intake saved.';
     },
   };
 }
@@ -277,12 +277,20 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
 
 export function tankForm(D: Dashboard): FormSpec {
   const cap = D.settings.tank_capacity_l, t = tankInfo(D);
+  // the tank cannot hold more than its size (16 Dec 2026); the server refuses it with the same words
+  const over = `The tank holds ${n0(cap)} L. Check the reading.`;
+  const last = !t ? '' : t.needsReading ? ` Last reading ${n0(t.reading)} L; more than that has been drunk since, so it was probably refilled.`
+    : ` Last reading ${n0(t.reading)} L; about ${n0(t.litres)} L now after water drunk since.`;
   return {
     title: 'Tank level',
-    fields: [{ type: 'num', id: 'l', label: 'Litres in the tank now', suffix: 'L', hint: `Tank holds ${n0(cap)} L.${t ? ` Last reading ${n0(t.reading)} L; about ${n0(t.litres)} L now after water drunk since.` : ''}` }],
+    fields: [{ type: 'num', id: 'l', label: 'Litres in the tank now', suffix: 'L', hint: `Tank holds ${n0(cap)} L.${last}` }],
     buttons: (_v, set) => <>{[1, 0.75, 0.5, 0.25].map((p) => <button key={p} type="button" className="btn sm alt" onClick={() => set({ l: Math.round(cap * p) })}>{p === 1 ? 'Full' : `${p * 100}%`}</button>)}</>,
-    calc: (v) => { const b = band(v.l / cap); return <div><span>Level</span><b style={{ color: `var(${ink(b.color)})` }}>{pct(v.l / cap, 0)} · {b.label}</b></div>; },
+    calc: (v) => {
+      if (v.l > cap) return <Bad l={`More than the ${n0(cap)} L the tank holds`} r="Check the reading" />;
+      const b = band(v.l / cap); return <div><span>Level</span><b style={{ color: `var(${ink(b.color)})` }}>{pct(v.l / cap, 0)} · {b.label}</b></div>;
+    },
     onSubmit: async (v) => {
+      if (v.l > cap) throw new Error(over);
       const r = await rpc<{ band_label: string; level: number; notified: boolean }>('rpc_water', { p_kind: 'tank', p_litres: v.l });
       return `Tank at ${pct(r.level, 0)} (${r.band_label}).`;
     },
@@ -379,42 +387,56 @@ export function mortForm(D: Dashboard): FormSpec {
 }
 
 /**
- * Water meter (3 Dec 2026): each house has its own meter, read in litres. The litres drunk are
- * the difference from the last reading; the first reading of a meter starts it.
+ * Water meter (3 Dec 2026): each house has its own meter. The litres drunk are the difference
+ * from the last reading; the first reading of a meter starts it. Since 16 Dec 2026 the reading is
+ * asked as shown on the meter, in m³ (or litres for a house whose meter is in litres), with the
+ * litres it means; a day's intake below 50 ml or above 600 ml a bird is asked about before saving.
  */
 export function waterMeterForm(D: Dashboard, house?: string): FormSpec {
   const last = (id: unknown) => (D.meters ?? []).find((m) => m.house_id === id);
-  const lower = (v: V) => { const m = last(v.house); return !!m && v.r !== '' && v.r != null && +v.r < m.reading && dayOf(D, v) >= m.d; };
+  const has = (v: V) => v.r !== '' && v.r != null && Number.isFinite(+v.r);
+  const lower = (v: V) => { const m = last(v.house); return !!m && has(v) && +v.r < m.reading && dayOf(D, v) >= m.d; };
+  const odd = (v: V) => (has(v) && !lower(v) ? meterIntake(D, v.house, +v.r, dayOf(D, v)) : null);
+  const oddText = (v: V) => { const x = odd(v); return x?.odd && x.ml != null ? `That is ${n0(x.ml)} ml a bird. Check the reading. Save anyway?` : ''; };
+  const unitIs = (u: 'm3' | 'l') => (v: V) => meterUnit(D, v.house) === u;
+  const anyLitres = D.houses.some((h) => h.meter_unit === 'l');
   return {
     again: true,
     title: 'Water meter',
-    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Read each house's water meter in litres. The app works out the litres drunk since the last reading.</p>,
+    intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Read each house's water meter as shown on the meter, in m³ (cubic metres){anyLitres ? ', or litres where the meter shows litres' : ''}. The app works out the litres drunk since the last reading.</p>,
     fields: [
       { type: 'select', id: 'house', label: 'House', options: houseOpts(D), def: house },
-      { type: 'num', id: 'r', label: 'Meter reading', suffix: 'L' },
+      // a house's meter shows m³ (the farm's meters) or litres: the question follows the house chosen
+      { type: 'group', show: unitIs('m3'), fields: [{ type: 'num', id: 'r', label: 'Meter reading, as shown on the meter, in m³', suffix: 'm³', hint: 'Copy the figure on the meter. 1 m³ is 1,000 litres.' }] },
+      { type: 'group', show: unitIs('l'), fields: [{ type: 'num', id: 'r', label: 'Meter reading, as shown on the meter, in litres', suffix: 'L' }] },
       { type: 'group', show: lower, fields: [{ type: 'select', id: 'newm', label: 'The reading is lower than the last one. Is the meter new or reset?',
         options: [['no', 'No, I will check the reading'], ['new', 'Yes, the meter is new or was reset']] }] },
+      // the plausibility question (16 Dec 2026), asked like the lower reading question above
+      { type: 'group', show: (v) => !!oddText(v), fields: [{ type: 'note', text: (v) => <div><b style={{ color: 'var(--ink-low)' }}>{oddText(v).replace(' Save anyway?', '')}</b></div> },
+        { type: 'select', id: 'oddok', label: 'Save anyway?', options: [['no', 'No, I will check the reading'], ['yes', 'Yes, save it']] }] },
       ...farmDateFields(D),
     ],
     calc: (v) => {
-      const m = last(v.house), day = dayOf(D, v), t = tankInfo(D);
+      const m = last(v.house), day = dayOf(D, v), t = tankInfo(D), u = meterUnit(D, v.house);
       if (!m) return <Row l="First reading of this meter" r="It starts the meter. Water drunk is worked out from the next reading" />;
-      const prev = <Row l="Last reading" r={`${n0(m.reading)} L on ${dlabel(m.d)}`} />;
+      const prev = <Row l="Last reading" r={`${meterText(m.reading, u)} on ${dlabel(m.d)}`} />;
       if (!(v.r > 0) || day < m.d) return prev;
       if (v.r < m.reading) return <>{prev}{v.newm === 'new' ? <Row l="New or reset meter" r="This reading starts it again" /> : <Bad l="Lower than the last reading" r="Check the meter" />}</>;
-      const l = v.r - m.reading, counts = !!t && (day > t.readOn || day === D.today);
-      return <>{prev}<Row l="Drunk since the last reading" r={`${n0(l)} L`} />
-        {l === 0 && <Bad l="Nothing drunk since the last reading" r="Check the meter" />}
-        {t && counts && <Row l="Tank after this" r={`${n0(Math.max(0, t.litres - l))} L · ${pct(Math.max(0, t.litres - l) / t.cap, 0)}`} />}</>;
+      const x = meterIntake(D, v.house, +v.r, day), l = x?.litres ?? 0, counts = !!t && (day > t.readOn || day === D.today);
+      return <>{prev}<Row l="Drunk since the last reading" r={`${n0(l)} L${u === 'm3' ? ` (${meterText(meterLitres('l', +v.r - m.reading), u)})` : ''}`} />
+        {x?.ml != null && <Row l="A bird a day" r={`${n0(x.ml)} ml${x.days > 1 ? ` over ${x.days} days` : ''}`} />}
+        {l === 0 ? <Bad l="Nothing drunk since the last reading" r="Check the meter" /> : x?.odd && <Bad l={`Outside ${WATER_ML.min} to ${WATER_ML.max} ml a bird a day`} r="Check the reading" />}
+        {t && counts && !t.needsReading && <Row l="Tank after this" r={`${n0(Math.max(0, t.litres - l))} L · ${pct(Math.max(0, t.litres - l) / t.cap, 0)}`} />}</>;
     },
     onSubmit: async (v) => {
       if ((v.$empty as string[]).includes('r')) throw new Error('Enter the meter reading.');
       if (v.r < 0) throw new Error('A meter reading cannot be below zero.');
-      const name = D.houses.find((h) => h.id === v.house)?.name ?? 'The house';
+      if (oddText(v) && v.oddok !== 'yes') throw new Error(`${oddText(v).replace(' Save anyway?', '')} Choose Yes, save it if the reading is right.`);
+      const name = D.houses.find((h) => h.id === v.house)?.name ?? 'The house', u = meterUnit(D, v.house);
       const r = await rpc<{ litres: number | null; started: boolean }>('rpc_water_meter',
         { p_house: v.house, p_reading: v.r, p_new_meter: lower(v) && v.newm === 'new', p_note: null, p_date: dateArg(D, v) });
       if (!r) return `${name} meter reading saved.`;
-      return r.started ? `${name} meter started at ${n0(v.r)} L${onDay(D, v)}. Water drunk is worked out from the next reading.`
+      return r.started ? `${name} meter started at ${meterText(+v.r, u)}${onDay(D, v)}. Water drunk is worked out from the next reading.`
         : `${name}: ${n0(r.litres ?? 0)} L drunk since the last reading${onDay(D, v)}.`;
     },
   };
@@ -1397,7 +1419,7 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
       : [{ type: 'num', id: 'kg', label: x.kind === 'in' ? 'Feed received' : x.kind === 'use' ? 'Feed issued' : 'Adjustment (below zero takes feed off the book)', suffix: 'kg', def: +x.kg }];
       build = (v) => (x.kind === 'adjust' && x.counted != null ? { counted: v.counted } : { kg: v.kg }); break;
     // 3 Dec 2026: a water meter reading, and the production clerk's medicine
-    case 'meter': fields = [{ type: 'num', id: 'reading', label: 'Meter reading', suffix: 'L', def: +x.reading }];
+    case 'meter': fields = [{ type: 'num', id: 'reading', label: 'Meter reading, as shown on the meter', suffix: meterUnit(D, x.house_id) === 'l' ? 'L' : 'm³', def: +x.reading }];
       build = (v) => ({ reading: v.reading }); break;
     case 'cmed': fields = x.kind === 'count' ? [{ type: 'num', id: 'counted', label: 'Counted', suffix: x.unit ?? '', def: +x.counted }]
       : [{ type: 'select', id: 'house', label: 'House', options: houseOpts(D), def: x.house_id }, { type: 'num', id: 'qty', label: 'Given', suffix: x.unit ?? '', def: +x.qty }];

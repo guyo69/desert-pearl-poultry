@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { rpc } from '../lib/api';
 import { addDays, daysBetween, dlabel, eggs, n0, pct, range } from '../lib/format';
-import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
+import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, meterText, meterUnit, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
 import {
   clerkMedCountForm, clerkMedGiveForm, collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedCountForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
   storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm, waterMeterForm,
@@ -245,18 +245,18 @@ export function ClerkMeds({ D, always }: { D: Dashboard; always?: boolean }) {
   </Card>;
 }
 
-/** Each house's water meter (3 Dec 2026): the last reading, and the litres drunk today worked out from the readings. */
+/** Each house's water meter (3 Dec 2026): the last reading as shown on the meter (m³ since 16 Dec 2026), and the litres drunk today worked out from the readings. */
 function Meters({ D }: { D: Dashboard }) {
   const ui = useUI(), can = canEnter(D) && (D.me.role === 'clerk' || D.me.role === 'manager');
   const live = D.houses.filter((h) => h.active);
   if (!live.length) return null;
-  return <Card title="Water meters" aside={<span className="muted">litres</span>}>
+  return <Card title="Water meters" aside={<span className="muted">as shown on the meter</span>}>
     <div className="list">{live.map((h, i) => {
       const m = (D.meters ?? []).find((x) => x.house_id === h.id), today = waterOn(D, [D.today], h.id);
       return <div className="li" key={h.id}><span className={av(`var(${houseColor(i)})`)}><Icon name="drop" /></span>
         <div className="mid"><b>{h.name}</b><small>{m ? `Last reading ${dlabel(m.d)}${m.d === D.today ? ` at ${new Date(m.recorded_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' })}` : ''}` : 'Not read yet: the first reading starts the meter'}</small>
           <small>Drunk today {n0(today)} L</small></div>
-        <div className="end">{m ? `${n0(+m.reading)} L` : '–'}
+        <div className="end">{m ? meterText(+m.reading, meterUnit(D, h.id)) : '–'}
           {can && <div><button className="act" onClick={() => ui.openForm(waterMeterForm(D, h.id))}>Read</button></div>}</div></div>; })}</div>
   </Card>;
 }

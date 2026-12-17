@@ -15,7 +15,9 @@ export interface Settings {
 }
 export interface Location { id: string; name: string; short: string; kind: 'farm' | 'van' | 'shop'; sort: number; closed_dow?: number[] | null }
 export interface Account { id: string; name: string; kind: 'cash' | 'till' | 'paybill' | 'bank'; location_id: string | null; sort: number }
-export interface House { id: string; name: string; birds_at_start: number; start_date: string; age_weeks_at_start: number; expected_lay: number; active: boolean; sort: number; breed?: string | null }
+export interface House { id: string; name: string; birds_at_start: number; start_date: string; age_weeks_at_start: number; expected_lay: number; active: boolean; sort: number; breed?: string | null;
+  /** What the house's water meter shows (16 Dec 2026): cubic metres (the default) or litres. */
+  meter_unit?: 'm3' | 'l' }
 /** A flock placed in a house: one per house at a time; placing a new one ends the one before. */
 export interface Flock { id: number; house_id: string; breed: string | null; hens: number; placed_on: string; age_weeks: number; expected_lay: number;
   ended_on: string | null; end_note: string | null; note: string | null; recorded_at: string; recorded_by: string | null }

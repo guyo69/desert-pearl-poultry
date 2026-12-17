@@ -6,7 +6,7 @@ import rayan from './fixtures/rayan.json';
 import clerk from './fixtures/clerk.json';
 import { addDays, eggs, range } from '../src/lib/format';
 import {
-  alertsFor, band, cashDay, dayLedger, feedHistory, feedInfo, intelligence, layRate, priceOf, salesOn, stockNow, tankInfo, tot, totalFunds, waterTrend,
+  alertsFor, band, cashDay, dayLedger, feedHistory, feedInfo, intelligence, layRate, meterIntake, meterLitres, meterText, meterUnit, priceOf, salesOn, stockNow, tankInfo, tot, totalFunds, waterTrend,
 } from '../src/lib/metrics';
 import type { Dashboard } from '../src/lib/types';
 
@@ -199,5 +199,85 @@ describe('the feed buffer stops at 0 (16 Dec 2026)', () => {
     expect(f.stock).toBe(7875);
     expect(f.level).toBeCloseTo(7875 / f.target, 9);
     expect(f.bags).toBe(Math.ceil(Math.max(0, f.target - 7875) / D.settings.bag_kg));
+  });
+});
+
+describe('the water tank (16 Dec 2026)', () => {
+  const withTank = (tank: Dashboard['tank'], cap = 12000) => ({ ...D, settings: { ...D.settings, tank_capacity_l: cap }, tank }) as Dashboard;
+  it('needs a reading when as much was drunk since the last reading as it held, or more', () => {
+    const T = withTank({ litres: 0, reading: 9000, drunk_since: 9000, recorded_at: '2026-10-28T06:45:00+03:00', d: '2026-10-28' });
+    const t = tankInfo(T)!;
+    expect(t.needsReading).toBe(true);
+    expect(t.cover).toBeNull();
+    expect(t.level).toBe(0);
+    const more = tankInfo(withTank({ litres: 0, reading: 9000, drunk_since: 14000, recorded_at: '2026-10-28T06:45:00+03:00', d: '2026-10-28' }))!;
+    expect(more.needsReading).toBe(true);
+    expect(more.drunk).toBe(14000);
+  });
+  it('says Read the tank (amber) instead of a red 0%', () => {
+    const T = withTank({ litres: 0, reading: 9000, drunk_since: 10500, recorded_at: '2026-10-28T06:45:00+03:00', d: '2026-10-28' });
+    const A = alertsFor(T).filter((a) => /tank/i.test(a.title));
+    expect(A).toHaveLength(1);
+    expect(A[0].title).toBe('Read the tank');
+    expect(A[0].sev).toBe('amber');
+    expect(A[0].body).toMatch(/10,500 L drunk since the last reading of 9,000 L on Wed 28 Oct, so the tank was probably refilled/);
+    expect(intelligence(T).findings.find((f) => f.title.startsWith('Water'))!.text).toMatch(/The tank needs a reading/);
+  });
+  it('shows the level while less was drunk than the reading', () => {
+    const t = tankInfo(withTank({ litres: 5500, reading: 9000, drunk_since: 3500, recorded_at: '2026-10-29T06:45:00+03:00', d: '2026-10-29' }))!;
+    expect(t.needsReading).toBe(false);
+    expect(t.litres).toBe(5500);
+    expect(t.level).toBeCloseTo(5500 / 12000, 6);
+    expect(alertsFor(withTank({ litres: 5500, reading: 9000, drunk_since: 3500, recorded_at: '2026-10-29T06:45:00+03:00', d: '2026-10-29' }))
+      .some((a) => a.title === 'Water tank 46% (Low)')).toBe(true);
+  });
+  it('an empty tank read as empty is still 0%, not Read the tank', () => {
+    const t = tankInfo(withTank({ litres: 0, reading: 0, drunk_since: 0, recorded_at: '2026-10-29T06:45:00+03:00', d: '2026-10-29' }))!;
+    expect(t.needsReading).toBe(false);
+    expect(t.level).toBe(0);
+  });
+  it('stops at 100%', () => {
+    const t = tankInfo(withTank({ litres: 21000, reading: 21000, drunk_since: 0, recorded_at: '2026-10-29T06:45:00+03:00', d: '2026-10-29' }))!;
+    expect(t.level).toBe(1);
+    expect(t.litres).toBe(12000);
+    expect(t.band.label).toBe('Full buffer');
+  });
+});
+
+describe('water meters in m³ (16 Dec 2026)', () => {
+  const M = (unit?: 'm3' | 'l', reading = 1883, d = '2026-10-28') => ({
+    ...D, houses: D.houses.map((h) => ({ ...h, meter_unit: unit })),
+    meters: [{ house_id: 'A', id: 1, d, recorded_at: `${d}T18:00:00+03:00`, reading, new_meter: false }],
+  }) as Dashboard;
+  it('reads m³ by default and litres where set', () => {
+    expect(meterUnit(M(), 'A')).toBe('m3');
+    expect(meterUnit(M('l'), 'A')).toBe('l');
+    expect(meterLitres('m3', 3.5)).toBe(3500);
+    expect(meterLitres('m3', 1900.3 - 1897.1)).toBe(3200);
+    expect(meterLitres('l', 3.5)).toBe(3.5);
+    expect(meterText(1886.5, 'm3')).toBe('1,886.5 m³');
+    expect(meterText(13400, 'l')).toBe('13,400 L');
+  });
+  it('works out litres and ml a bird a day from a reading', () => {
+    const hens = D.farm_daily.find((x) => x.house_id === 'A' && x.d === D.today);
+    const n = hens ? hens.hens - hens.deaths : D.houses.find((h) => h.id === 'A')!.birds_at_start;
+    const x = meterIntake(M('m3', 1883), 'A', 1883.05, D.today)!;   // 50 L in a day
+    expect(x.litres).toBe(50);
+    expect(x.days).toBe(1);
+    expect(x.ml).toBeCloseTo(50000 / n, 6);
+    expect(x.odd).toBe(50000 / n < 50 || 50000 / n > 600);
+  });
+  it('asks again below 50 ml or above 600 ml a bird a day', () => {
+    expect(meterIntake(M('m3'), 'A', 1883.001, D.today)!.odd).toBe(true);            // 1 L for the house
+    expect(meterIntake(M('m3'), 'A', 1890, D.today)!.odd).toBe(true);                // 7,000 L for a few hundred hens
+    expect(meterIntake(M('l', 1000), 'A', 1001, D.today)!.odd).toBe(true);           // a litre meter: 1 L
+    // spread over the days since the last reading
+    const x = meterIntake(M('l', 1000, '2026-10-26'), 'A', 1000 + 3 * 200 * 0.05 * 10, D.today)!;
+    expect(x.days).toBe(3);
+  });
+  it('has nothing to say with no last reading, a lower reading or an earlier day', () => {
+    expect(meterIntake({ ...D, meters: [] } as Dashboard, 'A', 10, D.today)).toBeNull();
+    expect(meterIntake(M(), 'A', 1800, D.today)).toBeNull();
+    expect(meterIntake(M(), 'A', 1890, '2026-10-20')).toBeNull();
   });
 });
