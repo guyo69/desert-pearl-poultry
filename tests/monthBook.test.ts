@@ -56,7 +56,9 @@ describe('monthly outlet workbook', () => {
     const tuala = strFromU8(files['xl/worksheets/sheet2.xml']);
     expect(tuala).toContain(`<f>IF(OR(${K.open}6=&quot;&quot;,${K.sold}6=&quot;&quot;),`);
     expect(tuala).toContain('BALANCED');                 // 2 Oct balances
-    expect(tuala).toContain('CHECK: recount');           // 1 Oct does not
+    expect(tuala).toContain('Recount');                  // 1 Oct does not
+    expect(tuala).not.toMatch(/CHECK|MONEY CHECK|MODE TRAYS/);
+    expect(tuala).toContain('Counted 76 tr 15 pc');       // the count in trays and pieces
     expect(tuala).toContain('Waiting for the day close');
     const sum = strFromU8(files['xl/worksheets/sheet1.xml']);
     expect(sum).toContain("&apos;Tuala Egg Shop&apos;!".replace(/&apos;/g, "'"));
@@ -76,7 +78,7 @@ describe('the van in the monthly workbook', () => {
     const l = dayLine(r, '2026-11-03', 30, true);
     expect(l.state).toBe('filled');
     expect(l.closing).toBeNull();
-    expect(l.notes.join()).toMatch(/60 eggs still on board/);
+    expect(l.notes.join()).toMatch(/2 tr still on board/);
     expect(dayLine({ ...r, sent: 300 }, '2026-11-03', 30, true).notes.join()).toMatch(/ended the day empty/);
   });
 });
@@ -126,3 +128,19 @@ describe('the store ledger and feed in the monthly workbook', () => {
   });
   if (process.env.DPV_WRITE_MILL) { import('node:fs').then((fs) => fs.writeFileSync(process.env.DPV_WRITE_MILL!, bytes)); }
 });
+
+describe('the workbook on the 1st of the month (16 Dec 2026, v1.5.0)', () => {
+  it('does not say it covers the last day of the month before', () => {
+    const first: MonthBook = { ...book, month: '2026-11-01', from: '2026-11-01', to: '2026-11-01', today: '2026-11-01', generated_at: '2026-11-01T06:00:00Z',
+      rows: [{ ...z, loc: 'TUALA', d: '2026-11-01', book_open: 300 }, { ...z, loc: 'RAYAN', d: '2026-11-01' }] };
+    const files = unzipSync(buildMonthBook(first).bytes);
+    const sum = strFromU8(files['xl/worksheets/sheet1.xml']);
+    expect(sum).toContain('Today fills in once each outlet closes the day');
+    expect(sum).not.toMatch(/31 Oct|every day to/);
+  });
+  it('still says to yesterday on any other day', () => {
+    const sum = strFromU8(unzipSync(buildMonthBook(book).bytes)['xl/worksheets/sheet1.xml']);
+    expect(sum).toContain('every day to Fri 2 Oct');
+  });
+});
+

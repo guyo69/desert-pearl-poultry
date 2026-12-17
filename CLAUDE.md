@@ -176,7 +176,7 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **Counts stay true** (`_rebase_at`): the change in eggs moves the adjustment of the first count after the record (a record entered on its own day stands where it was entered; one entered later for an earlier day stands before that day's close). Today's counts are included. A count corrected keeps the book at it: new adjustment = old adjustment + the change in what was counted.
 - **Correctable:** sales (not once a customer has paid against a credit sale), opening and closing counts and opening balances, cash counts, egg collections, deaths, water, feed eaten, damaged eggs, eggs given away or taken in, deliveries (sent and arrived), expenses and money moved, and since 2 Dec 2026 the farm store's records and credit payments (below). Flocks: Edit flock.
 - **Workbook:** `rpc_month_book` already leaves voided records out, so every tab shows the corrected figures; a Corrections tab (`correctionsSheet`, from `rpc_corrections(from, to)`) lists each change, before and after, the reason and who.
-- `rpc_void` (the old Correct) is unused by the app and left as it was.
+- `rpc_void` (the old Correct) is unused by the app; since migration 43 no app role can run it.
 
 ## Feed to the production clerk, the farm manager's powers, starting stock (2 Dec 2026, migration 33)
 
@@ -346,6 +346,14 @@ Before you push, run `npm test` and `npm run build`. If you touch SQL, also run 
 - **The Water meter form** asks "Meter reading, as shown on the meter, in m³" (suffix m³; litres for a house set to `l`) and shows the litres drunk and ml a bird a day (`meterIntake`, over the days since the last reading). Below 50 ml or above 600 ml a bird it asks "That is N ml a bird. Check the reading." with Save anyway? (No / Yes, save it), like the lower-reading question. A `note` field may take a function of the answers.
 - Not changed (existing functions outside this release): `rpc_correct`'s meter messages still say "L"; `weekly_facts` and the report read the corrected intakes as they are.
 - Tests: `supabase/tests/29_water_units.sql` (runs the migration file again on made-up old intakes), `tests/metrics.test.ts`, `tests/forms.test.ts`. `24_store_clerk_tools.sql` sets House A to litres for its meter checks.
+
+## Duplicate warnings, workbook and wording (16 Dec 2026, v1.5.0, migration 43)
+
+- **Already entered:** Egg collection, Feed eaten, the Daily house sheet and Issue feed ask "Already entered for House A on 14 Dec at 18:08: 775 kg. Save again?" when that house and day (for feed issued, that day) already has an entry. Whether there is one comes from the dashboard (`farm_daily`, `feed_houses`, `feed_daily`); the time and figure of each entry from `activity` (no new rpc), and without it (offline) the day's figure alone. Nothing is saved until the person chooses "Yes, save it again". A form also remembers what it saved, so Add another asks too. Helpers in `forms.tsx`: `Already`, `alreadyText`, `remember`.
+- **Lay rate above 100%:** Egg collection and the house sheet ask "Are the figures right?" when the house's eggs for the day would be more than its hens (`layAbove`). Form notes can now follow the answers (`note.text` as a function, `bare`); the warning box is `.bank-check.warn`.
+- **Workbook:** a place's day stays out of every tab until it closes the day (Outlet Sales & Revenue and Cracked Pricing now follow `dayLine` as the other tabs do), so the Summary, outlet tabs, Location Breakdown and Outlet Sales agree. Combined Summary section 1 says "Places that entered that day" and a day's closing total is blank when a place has no closing count. On the 1st the subtitle no longer names the last day of the month before. Farm-tab numbers: whole numbers `#,##0`, others `#,##0.00` (`styleFor` in `xlsx.ts`); outlet tabs note the count in trays and pieces. No em dashes in the app's own farm-tab text (the client's sheet text stays as written); empty Total cells are blank; status words "Recount", "Trays by payment do not add up to trays sold", "Money does not match".
+- **Wording:** Record deaths, Difference at the count, Cash count difference, "Alert when cash is short or over by", keep it as short or over, no double minus on Money.
+- **`rpc_void` turned off** (migration 43): execute revoked from public, anon, authenticated and service_role; the function is unchanged and runs only from the database console. `03_auth.sql` checks it stays revoked.
 
 ## Open items
 

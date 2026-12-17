@@ -182,7 +182,7 @@ export const FAQS: Record<Who, Faq[]> = {
     { q: 'A day was missed.', a: 'Days with gaps opens the right sheet. You can enter up to 62 days back.' },
     { q: 'How do I read a count?', a: 'Each count says what the app expected, what was counted, and short or over. Grades that are off show underneath. If a day was missed, it says since when.' },
     { q: 'Why is a cash count over or short?', a: 'Often a sale was entered with the wrong amount, or money was handed over without recording it. Check the day\'s sales and money moved first.' },
-    { q: 'A count shows a big variance nobody can explain.', a: 'If records from before the app were never entered, tap the count, then Correct, and choose Stock from before the app. It becomes the starting stock.' },
+    { q: 'A count is far off and nobody can explain why.', a: 'If records from before the app were never entered, tap the count, then Correct, and choose Stock from before the app. It becomes the starting stock.' },
     { q: 'The inventory clerk entered a store record wrongly.', a: 'Find it under Feed or the Feed mill, tap it, then Correct. Every change shows to the owner.' },
     { q: 'I changed a price. What about old sales?', a: 'New prices apply from now. Earlier sales keep their price.' },
     { q: 'The tank keeps showing low.', a: 'Check the tank size under Settings, then record a fresh tank reading.' },

@@ -138,3 +138,79 @@ describe('the farm\'s own report', () => {
     expect(tuala).toContain("As written on the farm&apos;s sheet: Form BALANCED".replace('&apos;', "'"));
   });
 });
+
+// 16 Dec 2026, v1.5.0: figures you can trust
+describe('the farm report agrees with itself', () => {
+  // no paper days: two closed days at Tuala, and today with sales but no closing count yet
+  const noPaper: FarmReport = { ...farm, paper: [], transfers: [], houses: [], deaths: [],
+    cracked: [{ d: '2026-11-19', loc: 'TUALA', eggs: 30, value: 300, mixed: 0 }, { d: '2026-11-20', loc: 'TUALA', eggs: 60, value: 600, mixed: 0 }] };
+  const rows: BookRow[] = [
+    { ...z, loc: 'TUALA', d: '2026-11-18', open_cnt: 300, recv_xfer: 600, sold: 450, close_cnt: 450, sales: 3, value: 6750, list_value: 6750, cash: 6750, e_cash: 450 },
+    { ...z, loc: 'TUALA', d: '2026-11-19', prev_close: 450, book_open: 450, sold: 300, close_cnt: 150, sales: 2, value: 4500, list_value: 4500, cash: 4000, till: 500, e_cash: 267, e_till: 33 },
+    // today: 12 trays sold, not closed yet
+    { ...z, loc: 'TUALA', d: '2026-11-20', prev_close: 150, book_open: 150, sold: 360, sales: 4, value: 5400, list_value: 5400, cash: 5400, e_cash: 360 },
+    { ...z, loc: 'RAYAN', d: '2026-11-19', open_cnt: 600, sold: 90, sales: 1, value: 1350, list_value: 1350, cash: 1350, e_cash: 90 },  // no closing count
+  ];
+  const b2: MonthBook = { ...book, today: '2026-11-20', to: '2026-11-20', rows, farm: noPaper,
+    locations: [...book.locations, { id: 'RAYAN', name: 'Rayan Fedha', short: 'Rayan', kind: 'shop' }] };
+  const [cs, lb, os, cr] = farmSheets(b2, noPaper);
+  const totalRow = (sh: ReturnType<typeof farmSheets>[number], after: number) => sh.rows.slice(after).find((r) => r[0]?.v === 'Total')!;
+
+  it('keeps today\'s sales out of every tab until the place closes the day', () => {
+    expect(os.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(false);
+    expect(lb.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(false);
+    expect(cr.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(false);
+    expect(cr.rows.some((r) => r[0]?.v === '19/11/2026')).toBe(true);
+    // the Summary, the Location Breakdown and Outlet Sales & Revenue give the same trays sold: 15 + 10 at Tuala, 3 at Rayan
+    const osHead = os.rows.findIndex((r) => r[0]?.v === 'Date');
+    const osTrays = Number(totalRow(os, osHead)[2]?.v);
+    const lbTrays = lb.rows.filter((r) => /^\d\d\/11\/2026$/.test(String(r[0]?.v ?? ''))).reduce((a, r) => a + Number(r[6]?.v ?? 0), 0);
+    const csHead = cs.rows.findIndex((r) => String(r[0]?.v ?? '').startsWith('Date'));
+    const csTrays = Number(totalRow(cs, csHead)[5]?.v);
+    expect(osTrays).toBeCloseTo(28);
+    expect(lbTrays).toBeCloseTo(28);
+    expect(csTrays).toBeCloseTo(28);
+    const files = unzipSync(buildMonthBook(b2).bytes);
+    const names = [...strFromU8(files['xl/workbook.xml']).matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+    const summary = strFromU8(files[`xl/worksheets/sheet${names.indexOf('Summary') + 1}.xml`]);
+    // Summary trays sold for all outlets: 750 + 90 eggs = 28 trays, not 40 with today's 12
+    expect(summary).toMatch(/<f>SUM\(C5:C7\)<\/f><v>28<\/v>/);
+  });
+
+  it('brings today in once the place has closed the day', () => {
+    const closed = rows.map((x) => (x.d === '2026-11-20' ? { ...x, close_cnt: 150 } : x));
+    const [, lb3, os3, cr3] = farmSheets({ ...b2, rows: closed }, noPaper);
+    expect(os3.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(true);
+    expect(lb3.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(true);
+    expect(cr3.rows.some((r) => r[0]?.v === '20/11/2026')).toBe(true);
+  });
+
+  it('adds up only the places that entered that day, and leaves a missing count blank', () => {
+    expect(cs.rows.some((r) => String(r[0]?.v ?? '').includes('Places that entered that day'))).toBe(true);
+    const d19 = cs.rows.find((r) => String(r[0]?.v ?? '').startsWith('19/11/2026'))!;
+    expect(String(d19[0]?.v)).toContain('Rayan');
+    expect(d19[8]?.v ?? null).toBeNull();      // Rayan has no closing count on 19 Nov: blank, not Tuala's 5 trays
+    expect(d19[9]?.v ?? null).toBeNull();
+    const d18 = cs.rows.find((r) => String(r[0]?.v ?? '').startsWith('18/11/2026'))!;
+    expect(d18[8]?.v).toBe(15);
+  });
+
+  it('has no em dash in any farm tab, and empty Total cells are blank', () => {
+    // (the client's own sheet text is kept as written, so only the app's own text is checked here)
+    for (const sh of farmSheets(b2, noPaper)) {
+      for (const r of sh.rows) for (const x of r) expect(String(x?.v ?? '')).not.toContain('—');
+    }
+    const t = totalRow(lb, 0);
+    expect(t[1]?.v ?? null).toBeNull();
+  });
+
+  it('shows whole numbers without a trailing dot, and fractions with two decimals', () => {
+    const files = unzipSync(buildMonthBook(book).bytes);
+    const lbXml = strFromU8(files['xl/worksheets/sheet2.xml']);
+    // style 24 (#,##0.##) and 29 never carry a number any more: whole numbers use 26 or 31 (#,##0), others 25 or 30 (#,##0.00)
+    expect(lbXml).not.toMatch(/s="(24|29)"><v>/);
+    expect(lbXml).toMatch(/s="26"><v>10<\/v>/);
+    expect(lbXml).toMatch(/s="25"><v>10\.53/);
+  });
+});
+

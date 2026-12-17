@@ -85,7 +85,7 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, 
     }
     case 'money': return x.kind === 'expense' ? { title: `Expense · ${x.category ?? ''}`, sub: `${accName(D, x.from_acc)}${x.note ? ` · ${x.note}` : ''}`, end: `−${kes(+x.amount)}` }
       : x.kind === 'move' ? { title: x.note ?? 'Money moved', sub: `${accName(D, x.from_acc)} → ${accName(D, x.to_acc)}${+x.fee ? ` · charges ${n0(+x.fee)}` : ''}${x.ref ? ` · ${x.ref}` : ''}`, end: kes(+x.amount) }
-      : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count variance', sub: accName(D, x.to_acc), end: kes(+x.amount) };
+      : { title: x.kind === 'opening' ? 'Opening balance' : 'Cash count difference', sub: accName(D, x.to_acc), end: kes(+x.amount) };
     case 'cash': {
       // short with nothing recorded leaving the drawer: most likely banked or sent, not recorded (11 Dec 2026)
       const noBank = +x.diff < 0 && unbanked(gaps);

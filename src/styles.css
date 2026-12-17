@@ -991,6 +991,9 @@ button.li.rec:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .bank-check b{font-size:15px;font-weight:650}
 .bank-check span{font-size:13.5px;color:var(--muted);line-height:1.4}
 .bank-check .btn{margin-top:6px}
+/* already entered, or a lay rate above 100% (16 Dec 2026, v1.5.0): the same box in the warning colour */
+.bank-check.warn{margin-top:0;background:color-mix(in srgb,var(--f-low) 10%,var(--surface));box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--f-low) 40%,transparent)}
+.bank-check.warn>svg{color:var(--ink-low)}
 
 /* ---------- fewer colours, clear order of importance (11 Dec 2026) ---------- */
 /* Icons: one calm style everywhere, the app's green on a soft green square. Colour only when it says

@@ -57,9 +57,18 @@ export function sheetNames(names: string[]): string[] {
   });
 }
 
+/** The farm tabs' "up to two decimals" styles showed a whole number as "12." in Excel and Google Sheets (16 Dec 2026, v1.5.0):
+ *  a whole number takes the whole-number style, anything else exactly two decimals. */
+function styleFor(c: Cell): Style | undefined {
+  if ((c.s === R.n2 || c.s === R.tot2) && typeof c.v === 'number' && Number.isFinite(c.v)) {
+    const whole = Math.abs(c.v - Math.round(c.v)) < 1e-9;
+    return c.s === R.n2 ? (whole ? R.n0 : R.n00) : (whole ? R.tot0 : R.tot00);
+  }
+  return c.s;
+}
 function cellXml(ref: string, c: Cell | null): string {
   if (!c) return '';
-  const s = c.s ? ` s="${c.s}"` : '';
+  const st = styleFor(c), s = st ? ` s="${st}"` : '';
   const f = c.f ? `<f>${esc(c.f)}</f>` : '';
   const v = c.v;
   if (v === null || v === undefined || v === '') {

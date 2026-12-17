@@ -5,6 +5,7 @@
 import { type Cell, type Sheet, S, col, serial, sheetNames, xlsx } from './xlsx';
 import { type Correction, changeLine, kindName } from './corrections';
 import { type FarmReport, farmSheets } from './farmReport';
+import { eggs } from './format';
 
 export interface BookRow {
   loc: string; d: string;
@@ -58,7 +59,7 @@ export function dayLine(r: BookRow, today: string, tray: number, van = false): D
   const opening = van ? r.book_open : r.open_cnt ?? r.prev_close ?? r.book_open;
   if (van) {
     const left = r.book_open + r.recv_xfer + r.taken_in - r.sold - r.broken - r.issued - r.sent;
-    notes.push(left > 0 ? `Van, no counts: ${Math.round(left)} eggs still on board at the end of the day` : 'Van, no counts: ended the day empty');
+    notes.push(left > 0 ? `Van, no counts: ${eggs(left)} still on board at the end of the day` : 'Van, no counts: ended the day empty');
   } else if (r.open_cnt == null) notes.push(r.prev_close != null ? 'Opening is yesterday\'s closing count' : 'Opening from the app\'s stock book (no count)');
   if (r.close_cnt == null && !van) notes.push('No closing count');
   if (r.imported) notes.push('Sales from the paper book');
@@ -97,7 +98,7 @@ function outletSheet(name: string, title: string, sub: string, lines: DayLine[])
   rows.push([{ v: sub, s: S.note }]);
   rows.push([]);
   const g = (label: string, span: number): Cell[] => [{ v: label, s: S.group }, ...Array(span - 1).fill({ s: S.group })];
-  rows.push([{ s: S.group }, ...g('STOCK (trays of 30 eggs)', 10), ...g('MONEY: how customers paid (trays and KSh)', 15), ...g('CREDIT', 1), ...g('', 1)]);
+  rows.push([{ s: S.group }, ...g('STOCK (trays of 30 eggs, in decimals: 0.50 is 15 eggs)', 10), ...g('MONEY: how customers paid (trays and KSh)', 15), ...g('CREDIT', 1), ...g('', 1)]);
   rows.push(COLS.map(([, h]) => ({ v: h, s: S.head })));
   lines.forEach((x, i) => {
     const R = FIRST + i, c = (k: Key) => `${K[k]}${R}`;
@@ -115,17 +116,18 @@ function outletSheet(name: string, title: string, sub: string, lines: DayLine[])
       out: num(x.out, S.inTrays), sent: num(x.sent, S.inTrays), close: num(x.closing, S.inTrays),
       exp: { f: `IF(OR(${c('open')}="",${c('sold')}=""),"",${c('open')}+N(${c('recv')})-${c('sold')}-N(${c('loss')})-N(${c('out')})-N(${c('sent')}))`, v: exp, s: S.autoTrays },
       var: { f: `IF(OR(${c('exp')}="",${c('close')}=""),"",${c('close')}-${c('exp')})`, v: vari, s: S.autoTrays },
-      status: { f: `IF(${c('var')}="","",IF(ABS(${c('var')})<0.01,"BALANCED","CHECK: recount"))`, v: vari == null ? '' : Math.abs(vari) < 0.01 ? 'BALANCED' : 'CHECK: recount', s: S.autoText },
+      status: { f: `IF(${c('var')}="","",IF(ABS(${c('var')})<0.01,"BALANCED","Recount"))`, v: vari == null ? '' : Math.abs(vari) < 0.01 ? 'BALANCED' : 'Recount', s: S.autoText },
       cashT: num(x.cash?.[0], S.inTrays), cashK: num(x.cash?.[1], S.inMoney), tillT: num(x.mpesa?.[0], S.inTrays), tillK: num(x.mpesa?.[1], S.inMoney),
       payT: num(x.paybill?.[0], S.inTrays), payK: num(x.paybill?.[1], S.inMoney), credT: num(x.credit?.[0], S.inTrays), credK: num(x.credit?.[1], S.inMoney),
       price: num(x.price, S.inMoney), disc: num(x.discount, S.inMoney),
       alloc: { f: `IF(${c('sold')}="","",N(${c('cashT')})+N(${c('tillT')})+N(${c('payT')})+N(${c('credT')}))`, v: alloc, s: S.autoTrays },
-      tcheck: { f: `IF(${c('sold')}="","",IF(ABS(${c('alloc')}-${c('sold')})>0.01,"MODE TRAYS <> TRAYS SOLD","OK"))`, v: alloc == null ? '' : Math.abs(alloc - x.sold!) > 0.01 ? 'MODE TRAYS <> TRAYS SOLD' : 'OK', s: S.autoText },
+      tcheck: { f: `IF(${c('sold')}="","",IF(ABS(${c('alloc')}-${c('sold')})>0.01,"Trays by payment do not add up to trays sold","OK"))`, v: alloc == null ? '' : Math.abs(alloc - x.sold!) > 0.01 ? 'Trays by payment do not add up to trays sold' : 'OK', s: S.autoText },
       money: { f: `IF(${c('sold')}="","",N(${c('cashK')})+N(${c('tillK')})+N(${c('payK')})+N(${c('credK')}))`, v: money, s: S.autoMoney },
       expM: { f: `IF(OR(${c('sold')}="",${c('price')}=""),"",${c('sold')}*${c('price')}-N(${c('disc')}))`, v: expMoney, s: S.autoMoney },
-      mcheck: { f: `IF(${c('expM')}="","",IF(ABS(${c('money')}-${c('expM')})>1,"MONEY CHECK","OK"))`, v: expMoney == null ? '' : Math.abs(money! - expMoney) > 1 ? 'MONEY CHECK' : 'OK', s: S.autoText },
+      mcheck: { f: `IF(${c('expM')}="","",IF(ABS(${c('money')}-${c('expM')})>1,"Money does not match","OK"))`, v: expMoney == null ? '' : Math.abs(money! - expMoney) > 1 ? 'Money does not match' : 'OK', s: S.autoText },
       paid: num(x.creditPaid, S.inMoney),
-      notes: { v: x.notes.join('. '), s: S.text },
+      // the count in trays and pieces, as the outlet counted it (16 Dec 2026, v1.5.0): the stock columns are decimal trays
+      notes: { v: [...(has && x.closing != null ? [`Counted ${eggs(x.closing * 30)}`] : []), ...x.notes].join('. '), s: S.text },
     };
     rows.push(COLS.map(([k]) => cells[k]));
   });
@@ -173,8 +175,10 @@ export function buildMonthBook(b: MonthBook): { bytes: Uint8Array; filename: str
   const nbo = new Date(made.getTime() + 3 * 3600e3).toISOString();
   const madeAt = `${dayName(nbo.slice(0, 10))} ${nbo.slice(0, 4)} at ${nbo.slice(11, 16)}`;
   const names = sheetNames(['Summary', ...b.locations.map((l) => l.name)]);
+  const first = b.today.slice(8, 10) === '01';
   const sub = isCurrent
-    ? `Filled in from the app as the outlets enter it: every day to ${dayName(addDay(b.today, -1))}, and today once the outlet closes the day. Made ${madeAt}.`
+    ? first ? `Filled in from the app as the outlets enter it. Today fills in once each outlet closes the day. Made ${madeAt}.`
+      : `Filled in from the app as the outlets enter it: every day to ${dayName(addDay(b.today, -1))}, and today once the outlet closes the day. Made ${madeAt}.`
     : `The whole month as the outlets entered it in the app. Made ${madeAt}.`;
   const sheets: Sheet[] = [];
   const totals: { name: string; row: number; lines: DayLine[] }[] = [];
@@ -379,7 +383,7 @@ export function feedSheet(b: MonthBook, name: string, title: string, sub: string
     { f: lines.length ? `${col(c.store)}${last}` : OPEN, v: store, s: S.totMoney }, { f: `${col(c.store)}${T}/${bag}`, v: store / bag, s: S.totTrays },
     sumOf(c.eggs, eggsT), { f: `IF(${col(c.eggs)}${T}>0,${col(c.used)}${T}*1000/${col(c.eggs)}${T},"")`, v: eggsT > 0 ? usedT * 1000 / eggsT : '', s: S.totTrays }]);
   rows.push([]);
-  rows.push([{ v: 'Yellow: what was entered in the app. Milled is the feed made from the store ledger\'s raw materials; given to a house is what the store issued or the farm manager recorded. Grey: worked out by the sheet. Feed per egg is the grams of feed used for each good egg collected that day.', s: S.note }]);
+  rows.push([{ v: 'Yellow: what was entered in the app. Milled is the feed made from the store ledger\'s raw materials; given to the production clerk is what the store issued; given to a house is what the farm manager recorded. Grey: worked out by the sheet. Feed per egg is the grams of feed used for each good egg collected that day.', s: S.note }]);
   // the book below zero and the starting count, in words (16 Dec 2026): the figures stay as entered
   const starts = lines.filter((l) => Number(l.starting) !== 0 && l.starting != null);
   const feedNotes = [

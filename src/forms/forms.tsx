@@ -1,10 +1,11 @@
 // Every data-entry form in the app. Each returns a FormSpec; the database
 // function behind it re-checks everything, so these checks are for speed only.
 import { ink } from '../ui/widgets';
-import { rpc, staffAdmin } from '../lib/api';
-import { addDays, dlabel, eggs, kes, n0, pct } from '../lib/format';
-import { expectedFor, ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, feedInfo, feedWithClerk, hensNow, houseAge, locName, meterIntake, meterLitres, meterText, meterUnit, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, WATER_ML, waterOn } from '../lib/metrics';
-import type { Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import { QueuedError, loadActivity, rpc, staffAdmin } from '../lib/api';
+import { addDays, dlabel, dshort, eggs, kes, n0, pct, timeOf } from '../lib/format';
+import { expectedFor, ITEMS, ITEM_NAME, isVan, accName, balance, band, cashAcc, collected, countsBlind, damagedAtFarm, dayLedger, feedHouse, produced, feedInfo, feedWithClerk, hensNow, houseAge, locName, meterIntake, meterLitres, meterText, meterUnit, millInfo, millNeeds, mix, priceOf, salesOn, stockNow, tankInfo, tot, WATER_ML, waterOn } from '../lib/metrics';
+import type { ActivityRow, Credit, Dashboard, House, Item, Medicine, Q, RawMaterial, ScheduleItem, StaffLite, StorePending, Supply, Transfer } from '../lib/types';
 import { useUI, type Done, type Field, type FormSpec, type V } from '../ui/ui';
 import { Icon } from '../ui/icons';
 import { SavedCountGaps } from '../ui/Gaps';
@@ -67,8 +68,89 @@ const over = (q: Q, have: Q): string | null => {
   return x ? `Only ${eggs(Math.max(0, have[x[0]]))} ${x[1]} in stock` : null;
 };
 
+
+/* ---------------- already entered, and a lay rate above 100% (16 Dec 2026, v1.5.0) ----------------
+ * House A's collection of 4 Dec and feed eaten on 3 and 11 Dec were each saved twice, minutes apart, from two forms
+ * (client_ops only stops a retry of the same form). Before saving for a house and day that already has an entry,
+ * the form asks "Already entered for House A on 14 Dec at 18:08: 775 kg. Save again?". Whether there is one comes from
+ * the dashboard; the time and figures of each entry from the records list the app already reads (activity). Offline,
+ * or before that answers, it says the day's figure without the time. */
+type EntryKind = 'collect' | 'eaten' | 'feed';
+const entryCache = new Map<string, Promise<ActivityRow[]>>();
+/** The records of one kind on one day at the farm, not voided; kept until the figures reload (`D.server_time` changes). */
+function entriesOn(D: Dashboard, kind: EntryKind, day: string): Promise<ActivityRow[]> {
+  const key = `${D.server_time}|${kind}|${day}`;
+  let p = entryCache.get(key);
+  if (!p) {
+    // the records list goes newest day first: start just after the day, so its records come first
+    const after = { d: addDays(day, 1), recorded_at: '1970-01-01T00:00:00Z', kind: '', id: 0 } as unknown as ActivityRow;
+    p = loadActivity({ kind, loc: 'FARM', limit: 40, after })
+      .then((rows) => rows.filter((r) => r.d === day && !r.voided).sort((a, b) => a.recorded_at.localeCompare(b.recorded_at)))
+      .catch(() => { entryCache.delete(key); return [] as ActivityRow[]; });
+    entryCache.set(key, p);
+  }
+  return p;
+}
+export const collectionSize = (r: ActivityRow) => { const x = r.data ?? {}; return (+x.n || 0) + (+x.b || 0) + (+x.c || 0) + (+x.j || 0) + (+x.dmg || 0); };
+/** "Already entered for House A on 14 Dec at 18:08: 775 kg." (or with several entries, each with its time). */
+export function alreadyText(where: string, day: string, rows: { at: string; what: string }[], total: string, verb = 'entered'): string {
+  const on = `Already ${verb}${where ? ` for ${where}` : ''} on ${dshort(day)}`;
+  if (!rows.length) return `${on}: ${total}.`;
+  if (rows.length === 1) return `${on} at ${timeOf(rows[0].at)}: ${rows[0].what}.`;
+  return `${on}: ${rows.map((r) => `${r.what} at ${timeOf(r.at)}`).join(' and ')}.`;
+}
+interface AlreadyLine { id: string | null; name: string; total: string }
+function Already({ D, kind, day, lines, match, what, verb }: { D: Dashboard; kind: EntryKind; day: string; lines: AlreadyLine[];
+  match: (r: ActivityRow, id: string | null) => boolean; what: (r: ActivityRow) => string; verb?: string }) {
+  const [rows, setRows] = useState<ActivityRow[] | null>(null);
+  useEffect(() => { let live = true; setRows(null); entriesOn(D, kind, day).then((r) => { if (live) setRows(r); }); return () => { live = false; }; }, [D, kind, day]);
+  return <div className="bank-check warn" role="note">
+    <Icon name="alert" />
+    <div>{lines.map((l) => <b key={l.id ?? l.name}>{alreadyText(l.name, day, (rows ?? []).filter((r) => match(r, l.id)).map((r) => ({ at: r.recorded_at, what: what(r) })), l.total, verb)}</b>)}
+      <span>Save it again only if this is another, separate entry. {D.me.role === 'manager' ? 'To change the first one, open it in the records and tap Correct.' : 'To change the first one, open it in your records and tap Report a mistake.'}</span></div>
+  </div>;
+}
+/** The question that follows: nothing is saved until the person says Yes. */
+const againQuestion = (id: string, label: string, no: string, yes: string): Field =>
+  ({ type: 'select', id, label, options: [['no', no], ['yes', yes]] });
+const AGAIN = (): Field => againQuestion('again', 'Save again?', 'No, it is already entered', 'Yes, save it again');
+const notAgain = 'Not saved: it is already entered for that day. Choose "Yes, save it again" only if this is another entry.';
+/** What this form saved since it opened (Add another keeps the figures it opened with), so a second tap is caught too. */
+type Saved = { key: string; amount: number }[];
+async function remember<T>(saved: Saved, key: string, amount: number, save: () => Promise<T>): Promise<T> {
+  try { const r = await save(); saved.push({ key, amount }); entryCache.clear(); return r; }
+  catch (x) { if (x instanceof QueuedError) saved.push({ key, amount }); throw x; }
+}
+const savedHere = (saved: Saved, key: string) => saved.filter((x) => x.key === key).reduce((a, x) => a + x.amount, 0);
+/** Hens in a house at the start of a day: the farm's daily line, else today's count, else the house list. */
+function hensOn(D: Dashboard, house: string, day: string): number {
+  const row = D.farm_daily.find((r) => r.house_id === house && r.d === day);
+  if (row) return row.hens;
+  if (day === D.today) return hensNow(D, house);
+  return D.houses.find((h) => h.id === house)?.birds_at_start ?? 0;
+}
+/** A house's lay rate for the day with this entry, when it is above 100% (a hen lays at most one egg a day); else null. */
+export function layAbove(D: Dashboard, house: string, day: string, adding: number): { laid: number; hens: number; rate: number } | null {
+  const hens = hensOn(D, house, day), laid = produced(D, [day], house) + adding;
+  return hens > 0 && adding > 0 && laid > hens ? { laid, hens, rate: laid / hens } : null;
+}
+const layNote = (name: string, x: { laid: number; hens: number; rate: number }): ReactNode => <div className="bank-check warn" role="note">
+  <Icon name="alert" />
+  <div><b>{name} would have {n0(x.laid)} eggs from {n0(x.hens)} hens, a lay rate of {pct(x.rate, 0)}.</b>
+    <span>A hen lays at most one egg a day. Check the eggs, the house and the date before saving.</span></div>
+</div>;
+const LAY_Q = (): Field => againQuestion('high', 'Are the figures right?', 'No, I will check them', 'Yes, the figures are right');
+const notHigh = 'Not saved: the lay rate would be above 100%. Check the figures, or choose "Yes, the figures are right".';
+
 /* ---------------- production clerk ---------------- */
-export const collectForm = (D: Dashboard): FormSpec => ({
+const houseName = (D: Dashboard, id: unknown) => D.houses.find((h) => h.id === id)?.name ?? 'This house';
+const collectionAdds = (v: V) => tot(gradesOf(v)) + (Number(v.dmg) || 0);
+export const collectForm = (D: Dashboard): FormSpec => {
+  const saved: Saved = [], key = (v: V) => `${v.house}|${dayOf(D, v)}`;
+  const before = (v: V) => (v.house ? produced(D, [dayOf(D, v)], String(v.house)) + savedHere(saved, key(v)) : 0);
+  const dup = (v: V) => before(v) > 0;
+  const high = (v: V) => (v.house ? layAbove(D, String(v.house), dayOf(D, v), collectionAdds(v) + savedHere(saved, key(v))) : null);
+  return {
   again: true,
   title: 'Egg collection',
   intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Grade the eggs as you collect. Damaged / broken eggs count towards production but never go into stock.</p>,
@@ -76,6 +158,14 @@ export const collectForm = (D: Dashboard): FormSpec => ({
     ...dateFields(D),
     { type: 'select', id: 'house', label: 'House', options: houseOpts(D) },
     ...gradeFields('', { dmg: 'Damaged / broken' }),
+    { type: 'group', show: dup, fields: [
+      { type: 'note', bare: true, text: (v) => { const day = dayOf(D, v), id = String(v.house);
+        return <Already D={D} kind="collect" day={day} lines={[{ id, name: houseName(D, id), total: eggs(before(v)) }]}
+          match={(r, h) => r.data?.house_id === h} what={(r) => eggs(collectionSize(r))} />; } },
+      AGAIN()] },
+    { type: 'group', show: (v) => !!high(v), fields: [
+      { type: 'note', bare: true, text: (v) => { const x = high(v); return x ? layNote(houseName(D, v.house), x) : null; } },
+      LAY_Q()] },
   ],
   calc: (v) => { const q = gradesOf(v); return <>
     <Row l="Into stock" r={eggs(tot(q))} />
@@ -84,10 +174,13 @@ export const collectForm = (D: Dashboard): FormSpec => ({
   onSubmit: async (v) => {
     const q = gradesOf(v);
     if (tot(q) + v.dmg <= 0) throw new Error('Enter the eggs collected.');
-    await rpc('rpc_collect_eggs', { p_house: v.house, p_n: q.n, p_b: q.b, p_j: q.j, p_c: q.c, p_dmg: v.dmg, p_date: dateArg(D, v) });
+    if (dup(v) && v.again !== 'yes') throw new Error(notAgain);
+    if (high(v) && v.high !== 'yes') throw new Error(notHigh);
+    await remember(saved, key(v), tot(q) + v.dmg, () => rpc('rpc_collect_eggs', { p_house: v.house, p_n: q.n, p_b: q.b, p_j: q.j, p_c: q.c, p_dmg: v.dmg, p_date: dateArg(D, v) }));
     return `Collection saved${onDay(D, v)}: ${eggs(tot(q) + v.dmg)}.`;
   },
-});
+  };
+};
 
 /**
  * The farm's daily book, one block per house. The app works out the rest of
@@ -112,8 +205,20 @@ export function houseDayForm(D: Dashboard, day?: string): FormSpec {
   );
   fields.push({ type: 'select', id: 'no_deaths', label: 'Deaths', def: 'yes',
     options: [['yes', 'No deaths in houses where Deaths is blank'], ['no', 'Not checked yet']] });
+  // already entered, or a lay rate above 100%, for a house given eggs on this sheet (16 Dec 2026, v1.5.0)
+  const twice = (v: V) => lines(v).filter((x) => tot(x.q) + x.dmg > 0 && x.already > 0);
+  const tooMany = (v: V) => lines(v).filter((x) => tot(x.q) + x.dmg > 0 && x.before > 0 && x.laid > x.before);
+  fields.push(
+    { type: 'group', show: (v) => twice(v).length > 0, fields: [
+      { type: 'note', bare: true, text: (v) => <Already D={D} kind="collect" day={dayOf(D, v)}
+        lines={twice(v).map((x) => ({ id: x.h.id, name: x.h.name, total: eggs(x.already) }))}
+        match={(r, id) => r.data?.house_id === id} what={(r) => eggs(collectionSize(r))} /> },
+      AGAIN()] },
+    { type: 'group', show: (v) => tooMany(v).length > 0, fields: [
+      { type: 'note', bare: true, text: (v) => <>{tooMany(v).map((x) => <div key={x.h.id}>{layNote(x.h.name, { laid: x.laid, hens: x.before, rate: x.laid / x.before })}</div>)}</> },
+      LAY_Q()] });
   const lines = (v: V) => D.houses.map((h) => {
-    const day = dayOf(D, v), q = gradesOf(v, `${h.id}_`), dmg = v[`${h.id}_dmg`] || 0, deaths = v[`${h.id}_deaths`] || 0;
+    const day = dayOf(D, v), q = gradesOf(v, `${h.id}_`), dmg = Number(v[`${h.id}_dmg`]) || 0, deaths = Number(v[`${h.id}_deaths`]) || 0;
     const row = D.farm_daily.find((r) => r.house_id === h.id && r.d === day);
     const before = row ? row.hens : day === D.today ? hensNow(D, h.id) : h.birds_at_start;
     const already = tot(collected(D, [day], h.id)) + damagedAtFarm(D, [day], h.id);
@@ -139,6 +244,8 @@ export function houseDayForm(D: Dashboard, day?: string): FormSpec {
         .map((x) => ({ house: x.h.id, ...x.q, dmg: x.dmg, deaths: x.deaths, cause: 'Unknown', feed_kg: x.feed, water_l: x.water }));
       if (!rows.length) throw new Error('Enter at least one figure.');
       if (rows.some((r) => neg(r) || r.dmg < 0 || r.deaths < 0)) throw new Error('Numbers cannot be negative.');
+      if (twice(v).length && v.again !== 'yes') throw new Error(notAgain);
+      if (tooMany(v).length && v.high !== 'yes') throw new Error(notHigh);
       const r = await rpc<{ saved: number }>('rpc_house_day', { p_date: dateArg(D, v), p_rows: rows });
       // "nothing happened" is recorded too, so the reports can tell it from "not entered"
       if (v.no_deaths === 'yes') {
@@ -238,6 +345,8 @@ export function waterIntakeForm(D: Dashboard): FormSpec {
 export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
   const houses = D.houses.filter((h) => h.active && h.birds_at_start > 0), kgBag = D.settings.bag_kg || 50;
   const kgOf = (v: V, id: string) => (v.unit === 'kg' ? +v[`k_${id}`] || 0 : (+v[`b_${id}`] || 0) * kgBag);
+  /** houses being entered that already have feed eaten for the day (16 Dec 2026, v1.5.0) */
+  const dups = (v: V) => houses.filter((h) => kgOf(v, h.id) > 0 && feedHouse(D, dayOf(D, v), h.id).eaten > 0);
   return {
     title: 'Feed eaten',
     intro: <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>What the birds in each house ate today. Leave a house empty if you record it later.</p>,
@@ -255,6 +364,11 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
       { type: 'group', show: (v) => v.unit !== 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `b_${h.id}`, label: h.name, suffix: 'bags', step: 0.5 })) },
       { type: 'group', show: (v) => v.unit === 'kg', fields: houses.map((h): Field => ({ type: 'num', id: `k_${h.id}`, label: h.name, suffix: 'kg' })) },
       ...(D.me.role === 'manager' ? dateFields(D, 'Leave as today, or choose a skipped day (up to 62 days back).', day ?? D.today) : []),
+      { type: 'group', show: (v) => dups(v).length > 0, fields: [
+        { type: 'note', bare: true, text: (v) => <Already D={D} kind="eaten" day={dayOf(D, v)}
+          lines={dups(v).map((h) => ({ id: h.id, name: h.name, total: `${n0(feedHouse(D, dayOf(D, v), h.id).eaten)} kg` }))}
+          match={(r, id) => r.data?.house_id === id} what={(r) => `${n0(+r.data?.kg || 0)} kg`} /> },
+        AGAIN()] },
     ],
     calc: (v) => <>{houses.map((h) => {
       const kg = kgOf(v, h.id); if (!kg) return null;
@@ -268,6 +382,7 @@ export function feedEatenForm(D: Dashboard, day?: string): FormSpec {
       const rows = houses.map((h) => ({ house: h.id, kg: Math.round(kgOf(v, h.id) * 10) / 10 })).filter((r) => r.kg > 0);
       if (!rows.length) throw new Error('Enter the feed eaten for at least one house.');
       if (rows.some((r) => r.kg < 0)) throw new Error('Feed eaten cannot be below zero.');
+      if (dups(v).length && v.again !== 'yes') throw new Error(notAgain);
       await rpc('rpc_feed_eaten', { p_rows: rows, p_date: dateArg(D, v) });
       const kg = rows.reduce((a, r) => a + r.kg, 0);
       return `${n0(kg)} kg eaten recorded for ${rows.length === 1 ? D.houses.find((h) => h.id === rows[0].house)?.name : `${rows.length} houses`}${onDay(D, v)}.`;
@@ -504,6 +619,11 @@ export function storeFeedInForm(D: Dashboard): FormSpec {
 /** Feed issued to the production clerk, who feeds the houses (2 Dec 2026), in bags of each size (3 Dec 2026). The production clerk confirms what arrived. */
 export function storeFeedIssueForm(D: Dashboard): FormSpec {
   const f = feedInfo(D);
+  // feed already issued that day (16 Dec 2026, v1.5.0): the store issues once a day, so a second issue is asked about
+  const saved: Saved = [];
+  const issuedOn = (v: V) => { const day = dayOf(D, v);
+    return D.feed_daily.filter((r) => r.d === day && r.kind === 'use').reduce((a, r) => a + Math.abs(+r.kg || 0), 0) + savedHere(saved, day); };
+  const dup = (v: V) => bagLinesOf(v).kg > 0 && issuedOn(v) > 0;
   return {
     again: true,
     title: 'Issue feed to the production clerk',
@@ -511,6 +631,12 @@ export function storeFeedIssueForm(D: Dashboard): FormSpec {
       ...dateFields(D),
       ...bagLineFields({ loose: true }),
       { type: 'select', id: 'note', label: 'Feeding', options: [['Morning feed', 'Morning'], ['Afternoon feed', 'Afternoon'], ['Extra feed', 'Extra']] },
+      { type: 'group', show: dup, fields: [
+        { type: 'note', bare: true, text: (v) => <Already D={D} kind="feed" day={dayOf(D, v)} verb="issued"
+          lines={[{ id: null, name: '', total: `${n0(issuedOn(v))} kg` }]}
+          match={(r) => r.data?.kind === 'use'}
+          what={(r) => `${n0(Math.abs(+r.data?.kg || 0))} kg${r.data?.note ? ` (${String(r.data.note).replace(/ feed$/, '').toLowerCase()})` : ''}`} /> },
+        AGAIN()] },
     ],
     calc: (v) => { const L = bagLinesOf(v), left = Math.max(0, f.book - L.kg), b = band(left / f.target); return <>
       <Row l="This issue" r={L.kg ? `${linesText(L)} = ${n0(L.kg)} kg` : '0 kg'} />
@@ -520,7 +646,8 @@ export function storeFeedIssueForm(D: Dashboard): FormSpec {
       const L = bagLinesOf(v);
       checkLines(L);
       if (L.kg <= 0) throw new Error('Enter the feed issued.');
-      await store('feed_issue', { lines: L.lines, loose_kg: L.loose_kg, note: v.note }, dateArg(D, v));
+      if (dup(v) && v.again !== 'yes') throw new Error('Not saved: feed is already issued for that day. Choose "Yes, save it again" only if this is another issue.');
+      await remember(saved, dayOf(D, v), L.kg, () => store('feed_issue', { lines: L.lines, loose_kg: L.loose_kg, note: v.note }, dateArg(D, v)));
       return `${n0(L.kg)} kg issued to the production clerk${onDay(D, v)}, who confirms it.`;
     },
   };
@@ -1397,7 +1524,7 @@ export function correctForm(D: Dashboard, r: { kind: string; id: number; d: stri
       break;
     case 'count': fields = [...eggsAt('', 'Counted', q('cnt_')),
       // starting stock (2 Dec 2026): records from before the app were never entered, so the book was wrong, not the count
-      { type: 'select', id: 'diff', label: 'The difference from the book is', options: [['variance', 'A real difference: keep it as a variance'],
+      { type: 'select', id: 'diff', label: 'The difference from the book is', options: [['variance', 'A real difference: keep it as short or over'],
         ['starting', 'Stock from before the app, not a loss: set this count as the starting stock']] }];
       build = (v) => ({ n: v.n, c: v.c, j: v.j, ...(v.diff === 'starting' ? { starting: true } : {}) }); break;
     case 'issue': fields = [...eggsAt('', x.kind === 'out' ? 'Given away' : 'Taken in', q()), { type: 'text', id: 'party', label: 'To or from', def: x.party ?? '' }];

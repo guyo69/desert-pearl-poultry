@@ -121,7 +121,7 @@ function OutletStock(p: ViewProps) {
   return <>
     <Card title="Today's stock sheet" aside={<span className="muted">{D.locations.find((l) => l.id === loc)?.name}</span>}>
       <div className="tblw"><table><thead><tr><th></th><th>Normal</th><th>Jumbo</th><th>Cracked</th></tr></thead>
-        <tbody>{row('Opening', L.open)}{loc === 'FARM' && row('+ Collected', L.coll, '+')}{row('+ Received', L.recv, '+')}{row('− Sent', L.out, '−')}{row('− Given away', L.iss, '−')}{row('− Sold', L.sold, '−')}{row('− Damaged', L.brk, '−')}{row('± Count variance', L.adj)}</tbody>
+        <tbody>{row('Opening', L.open)}{loc === 'FARM' && row('+ Collected', L.coll, '+')}{row('+ Received', L.recv, '+')}{row('− Sent', L.out, '−')}{row('− Given away', L.iss, '−')}{row('− Sold', L.sold, '−')}{row('− Damaged', L.brk, '−')}{row('± Difference at the count', L.adj)}</tbody>
         <tfoot>{row('On hand (expected)', L.close)}</tfoot></table></div>
       <div className="row-btns" style={{ marginTop: 12 }}><button className="btn sm" onClick={() => ui.openForm(countForm(D, loc))}><Icon name="count" />Close the day</button>
         <button className="btn sm alt" onClick={() => ui.openForm(dispatchForm(D, loc))}><Icon name="truck" />Send eggs</button>
@@ -164,7 +164,7 @@ export function PosMoney(p: ViewProps) {
         <div><span>− Money moved out (banked, sent to Paybill)</span><span>{kes(-c.moveOut)}</span></div>
         <div><span>− Charges</span><span>{kes(-c.fees)}</span></div>
         <div><span>− Expenses paid in cash</span><span>{kes(-c.expenses)}</span></div>
-        {(c.variance !== 0 || c.opening !== 0) && <div><span>± Count variance / opening balance</span><span>{kes(c.variance + c.opening)}</span></div>}
+        {(c.variance !== 0 || c.opening !== 0) && <div><span>± Cash count difference or opening balance</span><span>{kes(c.variance + c.opening)}</span></div>}
         {(!countsBlind(D) || isVan(D, loc) || counted) ? <div className="tot"><span>Expected cash in drawer</span><span>{kes(balance(D, acc))}</span></div>
           : <div className="tot"><span>Expected cash in drawer</span><span className="muted">after you count</span></div>}
       </div>
