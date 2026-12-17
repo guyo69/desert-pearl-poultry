@@ -50,9 +50,13 @@ describe('bags of each size', () => {
     expect(calls[0].args.p).toMatchObject({ lines: [{ bags: 2, kg_per_bag: 70 }], loose_kg: 5 });
   });
   it('counts the feed store, and an empty count must say 0', async () => {
-    const msg = await submit(F.feedCountForm(store), { b1: 20, k1: 50 });
+    const counted = { ...store, feed_count: { id: 1, d: '2026-12-01', recorded_at: '2026-12-01T08:00:00Z', counted: 500, diff: 0, by_name: null } };
+    const msg = await submit(F.feedCountForm(counted), { b1: 20, k1: 50 });
     expect(calls[0].args).toMatchObject({ p_action: 'feed_count', p: { lines: [{ bags: 20, kg_per_bag: 50 }], loose_kg: 0 } });
     expect(msg).toContain('12 kg less than the book');
+    // the first count ever starts the book (16 Dec 2026): not a gain or a loss
+    expect(await submit(F.feedCountForm(store), { b1: 20, k1: 50 })).toBe('Starting count saved: 1,000 kg. The feed book starts from this count.');
+    calls.splice(1);
     await expect(submit(F.feedCountForm(store), {})).rejects.toThrow('enter 0 for loose feed');
     await submit(F.feedCountForm(store), { loose: 0 });
     expect(calls[1].args.p).toMatchObject({ lines: [], loose_kg: 0 });

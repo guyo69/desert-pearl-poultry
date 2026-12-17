@@ -91,7 +91,8 @@ export interface Dashboard {
   /** 3 Dec 2026: medicine with the production clerk, each house's water meter, the last feed store count */
   clerk_meds?: ClerkMed[];
   meters?: Meter[];
-  feed_count?: { id: number; d: string; recorded_at: string; counted: number; diff: number; by_name: string | null } | null;
+  /** starting: the count that starts the feed book (16 Dec 2026, absent on an older server) */
+  feed_count?: { id: number; d: string; recorded_at: string; counted: number; diff: number; starting?: boolean | null; by_name: string | null } | null;
   notifications: Notice[];
 }
 

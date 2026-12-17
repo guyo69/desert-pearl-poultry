@@ -29,7 +29,8 @@ export interface MonthBook {
 /** One raw material on one day it moved (kg). `tonnes` is everything milled that day. */
 export interface LedgerRow { d: string; material_id: number; tonnes: number; opening: number; purchase: number; used: number; adjust: number }
 /** Feed on one day (kg): milled on the farm, bought in, given to houses (by house name), store adjustments, and eggs collected. */
-export interface FeedRow { d: string; milled: number; bought: number; used: number; houses: Record<string, number>; adjust: number; eggs: number }
+/** starting: the starting count inside the day's store adjustment (16 Dec 2026; absent on an older server) */
+export interface FeedRow { d: string; milled: number; bought: number; used: number; houses: Record<string, number>; adjust: number; starting?: number; eggs: number }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -351,10 +352,11 @@ export function feedSheet(b: MonthBook, name: string, title: string, sub: string
     heads.map((h) => ({ v: h, s: S.head })),
   ];
   const FIRST = 6, OPEN = `$D$3`;
-  let store = Number(b.feed_open ?? 0);
+  let store = Number(b.feed_open ?? 0), belowFrom = '';
   lines.forEach((l, i) => {
     const R = FIRST + i, C = (k: number) => `${col(k)}${R}`;
     const used = Number(l.used); store += Number(l.milled) + Number(l.bought) - used + Number(l.adjust);
+    if (store < 0 && !belowFrom) belowFrom = l.d;
     const prev = i === 0 ? OPEN : `${col(c.store)}${R - 1}`;
     rows.push([
       { v: serial(l.d), s: S.date }, { v: Number(l.milled) || null, s: S.inMoney }, { v: Number(l.bought) || null, s: S.inMoney },
@@ -378,6 +380,13 @@ export function feedSheet(b: MonthBook, name: string, title: string, sub: string
     sumOf(c.eggs, eggsT), { f: `IF(${col(c.eggs)}${T}>0,${col(c.used)}${T}*1000/${col(c.eggs)}${T},"")`, v: eggsT > 0 ? usedT * 1000 / eggsT : '', s: S.totTrays }]);
   rows.push([]);
   rows.push([{ v: 'Yellow: what was entered in the app. Milled is the feed made from the store ledger\'s raw materials; given to a house is what the store issued or the farm manager recorded. Grey: worked out by the sheet. Feed per egg is the grams of feed used for each good egg collected that day.', s: S.note }]);
+  // the book below zero and the starting count, in words (16 Dec 2026): the figures stay as entered
+  const starts = lines.filter((l) => Number(l.starting) !== 0 && l.starting != null);
+  const feedNotes = [
+    belowFrom ? `From ${dayName(belowFrom)} the book shows less than nothing: more feed was given out than was recorded coming in, so the store needed a count. A store never holds less than 0 kg.` : '',
+    ...starts.map((l) => `The store adjustment on ${dayName(l.d)} includes the starting count: the first count of the store, which starts the book (${Number(l.starting) > 0 ? '+' : '-'}${Math.round(Math.abs(Number(l.starting))).toLocaleString('en-US')} kg). It is not a gain or a loss.`),
+  ].filter(Boolean);
+  for (const t of feedNotes) rows.push([{ v: t, s: S.note }]);
   return { name, rows, widths: [13, 13, 12, ...houses.map(() => 13), 13, 12, 15, 12, 12, 12], freeze: `B${FIRST}`, heights: { 1: 24, 2: 30, 5: 58, [T + 2]: 32 },
     merges: [`A1:${col(n - 1)}1`, `A2:${col(n - 1)}2`, `A3:C3`, `A${T + 2}:${col(n - 1)}${T + 2}`] };
 }

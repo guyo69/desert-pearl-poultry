@@ -201,3 +201,70 @@ describe('the feed buffer stops at 0 (16 Dec 2026)', () => {
     expect(f.bags).toBe(Math.ceil(Math.max(0, f.target - 7875) / D.settings.bag_kg));
   });
 });
+
+describe('weekly report figures (16 Dec 2026)', async () => {
+  const M = await import('../src/lib/metrics');
+  const clone = (): Dashboard => JSON.parse(JSON.stringify(D));
+  const y = addDays(D.today, -1), d2 = addDays(D.today, -2), d3 = addDays(D.today, -3);
+  it('sets feed eaten per house against eggs on the house-days with both, and issued feed before feed eaten began', () => {
+    const X = clone();
+    X.settings = { ...X.settings, feed_eaten_from: d2 };
+    X.feed_houses = [{ d: d2, house_id: 'A', issued: 0, eaten: 60 }, { d: y, house_id: 'A', issued: 0, eaten: 70 }, { d: y, house_id: 'B', issued: 0, eaten: 50 }];
+    X.farm_daily = X.farm_daily.map((r) => (r.d === y && r.house_id === 'B' ? { ...r, n: 0, b: 0, c: 0, j: 0, dmg: 0 } : r));   // House B's eggs not entered yesterday
+    const p = M.feedPairs(X, [d3, d2, y], 'eggs');
+    const issued3 = -X.feed_daily.filter((r) => r.d === d3 && r.kind === 'use').reduce((t, r) => t + r.kg, 0);
+    expect(p.feed).toBe(issued3 + 60 + 70);
+    expect(p.other).toBe(M.produced(X, [d3]) + M.produced(X, [d2], 'A') + M.produced(X, [y], 'A'));
+    expect(p.days).toBe(3);
+    expect(p.basis).toBe('mixed');
+    const w = M.weekMetrics(X, [d3, d2, y]);
+    expect(w.gpe).toBeCloseTo((p.feed * 1000) / p.other, 6);
+    expect(M.pairDays({ days: 5, of: 7 }, 'feed and eggs')).toBe('on the 5 days with both feed and eggs entered');
+    expect(M.pairDays({ days: 7, of: 7 }, 'feed and eggs')).toBe('');
+  });
+  it('works out water to feed only on days with both', () => {
+    const X = clone();
+    X.water_daily = X.water_daily.filter((r) => r.d !== y);
+    const r = M.waterFeedRatio(X, [d2, y])!;
+    const f2 = -X.feed_daily.filter((x) => x.d === d2 && x.kind === 'use').reduce((t, x) => t + x.kg, 0);
+    expect(r).toBeCloseTo(M.waterOn(X, [d2]) / f2, 6);
+    expect(M.waterFeedRatio(X, [y])).toBeNull();
+  });
+  it('does not read a day with no water entry as a drop in drinking', () => {
+    const X = clone();
+    X.water_daily = X.water_daily.filter((r) => r.d !== y);
+    const I = M.intelligence(X);
+    expect(I.lead).not.toMatch(/Water intake dropped/);
+    expect(I.actions.some((a) => /drinkers/.test(a[1]))).toBe(false);
+    expect(M.alertsFor(X).some((a) => /drank .* less water/.test(a.title))).toBe(false);
+  });
+  it('expects the breed guide when the target is 97% or more', () => {
+    const X = clone();
+    const h = { ...X.houses[0], expected_lay: 1 };
+    const e = M.expectedFor(X, h)!;
+    expect(e.basis).toBe('guide');
+    expect(e.rate).toBeGreaterThan(0.5);
+    expect(e.rate).toBeLessThan(0.97);
+    expect(M.expectedFor(X, { ...h, expected_lay: 0.85 })).toEqual({ rate: 0.85, basis: 'target', beyond: false });
+    expect(M.expectedFor(X, { ...h, breed: 'Kienyeji' })).toBeNull();
+  });
+  it('labels the starting count and does not call it a gain', () => {
+    const X = clone();
+    X.feed_count = { id: 1, d: X.today, recorded_at: `${X.today}T08:00:00Z`, counted: 30000, diff: 65525, starting: true, by_name: 'Store' };
+    const a = M.alertsFor(X).filter((x) => /Feed store/.test(x.title));
+    expect(a.map((x) => x.title)).toContain('Feed store: starting count');
+    expect(JSON.stringify(a)).not.toMatch(/more than the book/);
+    // an older server: worked out from the figures (the book was below zero before the count)
+    expect(M.isStartingCount({ counted: 30000, diff: 65525 })).toBe(true);
+    expect(M.isStartingCount({ counted: 30000, diff: -50 })).toBe(false);
+    expect(M.isStartingCount({ counted: 30000, diff: 65525, starting: false })).toBe(false);
+  });
+  it('compares lay with the week before only when that week was fully entered', () => {
+    const X = clone();
+    const w0 = range(addDays(X.today, -14), addDays(X.today, -8));
+    const full = M.fullyEntered(X, w0);
+    X.farm_daily = X.farm_daily.map((r) => (r.d === w0[2] && r.house_id === 'A' ? { ...r, n: 0, b: 0, c: 0, j: 0, dmg: 0 } : r));
+    expect(M.fullyEntered(X, w0)).toBe(false);
+    expect(typeof full).toBe('boolean');
+  });
+});

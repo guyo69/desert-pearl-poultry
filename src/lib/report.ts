@@ -6,7 +6,7 @@
 import type { WeeklyInsight, WeeklyReport } from './api';
 import { addDays, dshort, kes, n0, pct, range } from './format';
 import { GUIDE, expectedLay, guideFits, realisticTarget, stage, weeklyMortality } from './knowledge';
-import { feedInfo, houseAge, layRate, locName, tot, weekMetrics } from './metrics';
+import { feedInfo, houseAge, layRate, locName, pairDays, tot, weekMetrics } from './metrics';
 import type { Dashboard, House } from './types';
 
 export type Sev = 'red' | 'orange' | 'amber' | 'ok' | 'info';
@@ -51,37 +51,103 @@ export function flockWeek(D: Dashboard, h: House, days: string[]): FlockRow {
   };
 }
 
+/** One finding from the server's insight engine, in report language, with what it needs to be merged with others of its kind. */
+interface EngineFinding extends ReportFinding { kind: string; place: string; piece: string; weight: number }
+const NUM = (v: unknown) => Number(v) || 0;
+
 /** Rewrites one finding from the server's insight engine in report language. Returns null for those the report covers itself. */
-function fromEngine(x: WeeklyInsight & { numbers?: Record<string, any> }): ReportFinding | null {
+function fromEngine(x: WeeklyInsight & { numbers?: Record<string, any> }): EngineFinding | null {
   const n = x.numbers ?? {}, sev = (['red', 'orange', 'amber', 'ok', 'info'].includes(x.severity) ? x.severity : 'amber') as Sev;
+  const f = (r: ReportFinding, piece = x.where, weight = 0): EngineFinding => ({ ...r, kind: x.kind, place: x.where, piece, weight });
   switch (x.kind) {
+    // records, the baseline and lay rate the report writes itself, against the breed guide (16 Dec 2026)
     case 'completeness': case 'baseline': case 'lay_rate': return null;
-    case 'feed_buffer': return { sev, area: 'Feed', title: `Feed store at ${n.level_pct}% of the weekly buffer`,
-      text: `${n0(n.stock_bags)} bags in store against a buffer of ${n0(n.buffer_bags)} bags.`, action: n.order_bags ? `Order or mill ${n0(n.order_bags)} bags to restore the buffer` : undefined, who: 'Farm manager' };
-    case 'water_feed': return { sev, area: 'Water', title: `Water to feed ratio ${Number(n.ratio).toFixed(2)} litres per kg`,
-      text: `Laying hens normally drink ${n.min} to ${n.max} litres for every kg of feed. A low ratio usually means water or feed was not recorded every day; if both were, check drinkers and water lines.`,
-      action: 'Confirm water and feed are recorded for every house every day, then check drinkers and lines', who: 'Production clerk' };
-    case 'damaged_collection': return { sev, area: 'Production', title: `${n.pct}% of eggs damaged at collection`,
+    case 'feed_count': return f({ sev, area: 'Feed', title: 'The feed store needs a count',
+      text: `The book shows ${n0(NUM(n.gap_bags))} more bags given out than ever recorded coming in, so it stops at 0 and no order figure is given. Feed deliveries, milling or a starting count were not recorded.`,
+      action: 'Count the feed store once so the book starts from what is there', who: 'Inventory clerk' });
+    case 'feed_buffer': if (NUM(n.stock_bags) < 0 || NUM(n.level_pct) < 0) return null;   // an older server: the app's own feed figures say it
+      return f({ sev, area: 'Feed', title: `Feed store at ${n.level_pct}% of the weekly buffer`,
+      text: `${n0(n.stock_bags)} bags in store against a buffer of ${n0(n.buffer_bags)} bags.`, action: NUM(n.order_bags) > 0 ? `Order or mill ${n0(n.order_bags)} bags to restore the buffer` : undefined, who: 'Farm manager' });
+    case 'water_feed': { const days = NUM(n.days) && NUM(n.days) < 7 ? ` on the ${plural(NUM(n.days), 'day')} with both entered` : '';
+      return f({ sev, area: 'Water', title: `Water to feed ratio ${Number(n.ratio).toFixed(2)} litres per kg`,
+      text: `Worked out${days} from feed ${n.basis === 'issued' ? 'issued by the store' : 'eaten in each house'}. Laying hens normally drink ${n.min} to ${n.max} litres for every kg of feed. A low ratio usually means water or feed was not recorded every day; if both were, check drinkers and water lines.`,
+      action: 'Confirm water and feed are recorded for every house every day, then check drinkers and lines', who: 'Production clerk' }); }
+    case 'damaged_collection': return f({ sev, area: 'Production', title: `${n.pct}% of eggs damaged at collection`,
       text: `${n0(n.eggs)} eggs were damaged before reaching stock, above the ${n.tol_pct}% the farm allows. Shell quality falls as hens age; collection frequency, tray handling and calcium in the feed are the usual causes.`,
-      action: 'Collect more often and check calcium sources in the feed recipe', who: 'Farm manager' };
-    case 'damaged_transit': return { sev, area: 'Deliveries', title: `${n.pct}% of eggs damaged on the road`,
-      text: `${n0(n.eggs)} of ${n0(n.sent)} eggs sent arrived damaged, above the ${n.tol_pct}% allowed.`, action: 'Review loading and tray stacking on the van', who: 'Farm manager' };
-    case 'damaged_outlet': return { sev, area: 'Outlets', title: `${x.where}: ${n.pct}% of eggs lost to breakage`,
-      text: `${n0(n.eggs)} eggs broken out of ${n0(n.received)} received, above the ${n.tol_pct}% allowed.`, action: `Review egg handling at ${x.where}`, who: x.role };
-    case 'transit': return { sev, area: 'Deliveries', title: `${plural(n.count, 'delivery', 'deliveries')} to ${x.where} not yet received`,
-      text: `${n0(n.eggs)} eggs are still shown on the way${n.oldest ? `, the oldest sent ${n.oldest}` : ''}. Stock at both ends is uncertain until they are received.`, action: `Receive the deliveries at ${x.where}`, who: x.role };
-    case 'sales_pattern': return { sev, area: 'Sales', title: `${x.where}: sales ${Number(n.change_pct) < 0 ? 'below' : 'above'} its usual level`,
+      action: 'Collect more often and check calcium sources in the feed recipe', who: 'Farm manager' });
+    case 'damaged_transit': return f({ sev, area: 'Deliveries', title: `${n.pct}% of eggs damaged on the road`,
+      text: `${n0(n.eggs)} of ${n0(n.sent)} eggs sent arrived damaged, above the ${n.tol_pct}% allowed.`, action: 'Review loading and tray stacking on the van', who: 'Farm manager' });
+    case 'damaged_outlet': return f({ sev, area: 'Outlets', title: `${x.where}: ${n.pct}% of eggs lost to breakage`,
+      text: `${n0(n.eggs)} eggs broken out of ${n0(n.received)} received, above the ${n.tol_pct}% allowed.`, action: `Review egg handling at ${x.where}`, who: x.role },
+      `${x.where} (${n.pct}% of ${n0(n.received)} eggs)`, NUM(n.pct));
+    case 'transit': return f({ sev, area: 'Deliveries', title: `${plural(n.count, 'delivery', 'deliveries')} to ${x.where} not yet received`,
+      text: `${n0(n.eggs)} eggs are still shown on the way${n.oldest ? `, the oldest sent ${n.oldest}` : ''}. Stock at both ends is uncertain until they are received.`, action: `Receive the deliveries at ${x.where}`, who: x.role },
+      `${x.where} (${n0(n.eggs)} eggs${n.oldest ? `, the oldest sent ${n.oldest}` : ''})`, NUM(n.eggs));
+    case 'sales_pattern': return f({ sev, area: 'Sales', title: `${x.where}: sales ${Number(n.change_pct) < 0 ? 'below' : 'above'} its usual level`,
       text: `${kes(Number(n.per_day))} a trading day this week against ${kes(Number(n.pattern_per_day))} usually (${Math.abs(Number(n.change_pct))}% ${Number(n.change_pct) < 0 ? 'lower' : 'higher'}).`,
-      action: Number(n.change_pct) < 0 ? `Find out why sales fell at ${x.where}: supply, price or customers` : undefined, who: 'Owner' };
-    case 'count_variance': return { sev, area: 'Stock', title: `${x.where}: counts differ from the book by ${n0(n.abs_trays)} trays`,
+      action: Number(n.change_pct) < 0 ? `Find out why sales fell at ${x.where}: supply, price or customers` : undefined, who: 'Owner' },
+      `${x.where} (${Math.abs(Number(n.change_pct))}% ${Number(n.change_pct) < 0 ? 'lower' : 'higher'})`, Math.abs(NUM(n.change_pct)));
+    case 'count_variance': return f({ sev, area: 'Stock', title: `${x.where}: counts differ from the book by ${n0(n.abs_trays)} trays`,
       text: `Across ${plural(n.counts, 'count')} the physical count and the book differed by ${n0(n.abs_eggs)} eggs. Unrecorded deliveries, sales or breakage are the usual reasons.`,
-      action: `Recount ${x.where} and check every delivery and sale was entered`, who: x.role };
-    case 'cash_variance': return { sev, area: 'Money', title: `${x.where}: cash differs from the book by ${kes(Number(n.total_diff))}`,
-      text: `Across ${plural(n.counts, 'cash count')}, beyond the ${kes(Number(n.cash_tol))} the farm tolerates.`, action: `Reconcile cash at ${x.where}`, who: 'Owner' };
-    case 'unbanked': return { sev, area: 'Money', title: `${kes(Number(n.balance))} cash held at ${x.where}`,
-      text: `Above the ${kes(Number(n.unbanked_max))} limit for cash kept at an outlet.`, action: `Bank the cash at ${x.where}`, who: x.role };
-    default: return { sev, area: 'Other', title: x.where, text: x.text.replace(/\s*\(provisional\)/g, '') };
+      action: `Recount ${x.where} and check every delivery and sale was entered`, who: x.role },
+      `${x.where} (${n0(n.abs_trays)} trays across ${plural(n.counts, 'count')})`, NUM(n.abs_eggs));
+    case 'cash_variance': { const d = Number(n.total_diff), way = d < 0 ? 'short' : 'over';
+      return f({ sev, area: 'Money', title: `${x.where}: cash ${way} by ${kes(Math.abs(d))}`,
+      text: `Across ${plural(n.counts, 'cash count')}, beyond the ${kes(Number(n.cash_tol))} the farm allows. Cash banked or sent but not recorded is the usual reason.`,
+      action: `Go through the cash counts at ${x.where}`, who: 'Owner' }, `${x.where} ${way} ${kes(Math.abs(d))}`, Math.abs(d)); }
+    case 'unbanked': return f({ sev, area: 'Money', title: `${kes(Number(n.balance))} cash held at ${x.where}`,
+      text: `Above the ${kes(Number(n.unbanked_max))} limit for cash kept at a sales point.`, action: `Bank the cash at ${x.where}`, who: x.role },
+      `${kes(Number(n.balance))} at ${x.where}`, NUM(n.balance));
+    default: return f({ sev, area: 'Other', title: x.where, text: x.text.replace(/\s*\(provisional\)/g, '') });
   }
+}
+
+/** Several places with the same kind of finding read as one finding that names them all, largest first. */
+const GROUPS: Record<string, (xs: EngineFinding[]) => Pick<ReportFinding, 'title' | 'text' | 'action' | 'who'>> = {
+  cash_variance: (xs) => ({ title: `Cash counts off the book at ${plural(xs.length, 'place')}`,
+    text: `${list(xs.map((x) => x.piece))}, each beyond the cash the farm allows. Cash banked or sent but not recorded is the usual reason.`,
+    action: `Go through the cash counts at ${list(xs.map((x) => x.place))}`, who: 'Owner' }),
+  count_variance: (xs) => ({ title: `Stock counts differ from the book at ${plural(xs.length, 'place')}`,
+    text: `${list(xs.map((x) => x.piece))}. Unrecorded deliveries, sales or breakage are the usual reasons.`,
+    action: `Recount ${list(xs.map((x) => x.place))} and check every delivery and sale was entered`, who: 'Farm manager' }),
+  transit: (xs) => ({ title: `Deliveries not yet received at ${plural(xs.length, 'place')}`,
+    text: `Still shown on the way: ${list(xs.map((x) => x.piece))}. Stock at both ends is uncertain until they are received.`,
+    action: `Receive the deliveries at ${list(xs.map((x) => x.place))}`, who: 'Farm manager' }),
+  unbanked: (xs) => ({ title: `Cash above the limit at ${plural(xs.length, 'place')}`,
+    text: `${list(xs.map((x) => x.piece))}, each above the limit for cash kept at a sales point.`,
+    action: `Bank the cash at ${list(xs.map((x) => x.place))}`, who: 'Farm manager' }),
+  damaged_outlet: (xs) => ({ title: `Breakage above the limit at ${plural(xs.length, 'place')}`,
+    text: `${list(xs.map((x) => x.piece))} lost to breakage.`, action: `Review egg handling at ${list(xs.map((x) => x.place))}`, who: 'Farm manager' }),
+  sales_pattern: (xs) => ({ title: `Sales away from the usual level at ${plural(xs.length, 'place')}`,
+    text: `${list(xs.map((x) => x.piece))} against each place's own last four weeks.`,
+    action: `Find out what changed at ${list(xs.map((x) => x.place))}: supply, price or customers`, who: 'Owner' }),
+};
+function groupEngine(xs: EngineFinding[]): ReportFinding[] {
+  const out: ReportFinding[] = [], done = new Set<string>();
+  for (const x of xs) {
+    if (done.has(x.kind)) continue;
+    const same = xs.filter((y) => y.kind === x.kind);
+    if (same.length < 2 || !GROUPS[x.kind]) { out.push(x); continue; }
+    done.add(x.kind);
+    same.sort((p, q) => q.weight - p.weight);
+    const sev = same.map((y) => y.sev).sort((p, q) => SEV_RANK[p] - SEV_RANK[q])[0];
+    out.push({ sev, area: x.area, ...GROUPS[x.kind](same) });
+  }
+  return out.map(({ kind: _k, place: _p, piece: _c, weight: _w, ...r }: ReportFinding & Partial<EngineFinding>) => r);
+}
+
+/** The report keeps at most this many findings, and this many from one area (16 Dec 2026: after its own filtering). */
+export const MAX_FINDINGS = 12, MAX_PER_AREA = 4;
+function capFindings(xs: ReportFinding[]): ReportFinding[] {
+  const kept: ReportFinding[] = [], left: ReportFinding[] = [], per: Record<string, number> = {};
+  for (const x of xs) {
+    if (kept.length < MAX_FINDINGS - 1 && (per[x.area] ?? 0) < MAX_PER_AREA) { kept.push(x); per[x.area] = (per[x.area] ?? 0) + 1; }
+    else left.push(x);
+  }
+  if (left.length === 1 && kept.length < MAX_FINDINGS) return [...kept, ...left];
+  if (left.length) kept.push({ sev: 'info', area: 'Other', title: `${plural(left.length, 'smaller point')} not shown above`,
+    text: `${left.map((x) => x.title).join('; ')}.` });
+  return kept;
 }
 
 export function buildWeekReport(D: Dashboard, R: WeeklyReport | null): WeekReport {
@@ -157,16 +223,18 @@ export function buildWeekReport(D: Dashboard, R: WeeklyReport | null): WeekRepor
       action: `Set each house's expected lay rate with Edit flock under Houses and flocks`, who: 'Farm manager' });
   }
 
-  // feed per egg against the guide
-  if (Number.isFinite(a.gpe) && a.feed > 0) {
-    const [lo, hi] = GUIDE.feedPerEggG;
-    if (a.gpe > hi * 1.1) findings.push({ sev: 'amber', area: 'Feed', title: `${n0(a.gpe)} g of feed for each egg`,
-      text: `The breed guide implies about ${n0(lo)} to ${n0(hi)} g. Feed spilt or wasted, feed recorded but not eaten, or low lay all raise this figure.`,
-      action: 'Check feeders for spillage and that feed issued matches what each house eats', who: 'Farm manager' });
+  // feed per egg against the guide: only days with both feed and eggs entered, feed eaten where it is recorded (16 Dec 2026)
+  if (Number.isFinite(a.gpe) && a.perEggPairs.feed > 0) {
+    const [lo, hi] = GUIDE.feedPerEggG, pe = a.perEggPairs, eaten = pe.basis !== 'issued';
+    const days = pairDays(pe, 'feed and eggs');
+    if (a.gpe > hi * 1.1) findings.push({ sev: 'amber', area: 'Feed', title: `${n0(a.gpe)} g of feed ${eaten ? 'eaten' : 'issued'} for each egg`,
+      text: `${days ? `Worked out ${days}. ` : ''}The breed guide implies about ${n0(lo)} to ${n0(hi)} g. Feed spilt or wasted, feed recorded but not eaten, or low lay all raise this figure.`,
+      action: eaten ? 'Check feeders for spillage and how each house\'s feed eaten is weighed' : 'Check feeders for spillage and that feed issued matches what each house eats', who: 'Farm manager' });
   }
 
   // the rest from the server's insight engine (sales, stock, money, damage)
-  for (const x of (R?.insights ?? []) as any[]) { const r = fromEngine(x); if (r) findings.push(r); }
+  // every finding comes back from the server (16 Dec 2026); places with the same kind are named in one finding
+  findings.push(...groupEngine(((R?.insights ?? []) as any[]).map(fromEngine).filter((x): x is EngineFinding => !!x)));
   findings.sort((p, q) => SEV_RANK[p.sev] - SEV_RANK[q.sev]);
   for (const x of findings) if (x.action && x.sev !== 'ok') {
     actions.push({ priority: x.sev === 'red' || x.sev === 'orange' ? 'High' : x.sev === 'amber' ? 'Medium' : 'Low', text: x.action, who: x.who ?? 'Farm manager' });
@@ -190,7 +258,7 @@ export function buildWeekReport(D: Dashboard, R: WeeklyReport | null): WeekRepor
 
   return {
     period: R?.period.label ?? `${dshort(W1[0])} to ${dshort(W1[6])}`, from: W1[0], to: W1[6], comparable, reason,
-    coverage, summary, findings, flocks, actions: actions.slice(0, 8),
+    coverage, summary, findings: capFindings(findings), flocks, actions: actions.slice(0, 8),
     guideNote: `Flocks are judged against the ${GUIDE.name}, using the low end of each published range, unless the farm has set its own realistic target for a house. Past 100 weeks the guide is projected at its last published rate of decline. Local and dual-purpose breeds have no guide in the app.`,
   };
 }

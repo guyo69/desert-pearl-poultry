@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { type CountGaps, type TrailRow, loadActivity, loadCountGaps, loadCountTrail, rpc } from '../lib/api';
 import { addDays, dlabel, eggs, kes, n0, timeOf } from '../lib/format';
-import { ITEM_NAME, accName, canEnter, locName, locShort, mix } from '../lib/metrics';
+import { ITEM_NAME, accName, canEnter, isStartingCount, locName, locShort, mix } from '../lib/metrics';
 import type { ActivityRow, Dashboard } from '../lib/types';
 import { correctForm, creditPaidForm, noChangeForm, reportMistakeForm } from '../forms/forms';
 import { type Correction, type MistakeReport, asRow, canCorrect, changeLine, kindName } from '../lib/corrections';
@@ -53,6 +53,8 @@ export function describe(D: Dashboard, r: ActivityRow, prev?: PrevCount | null, 
     case 'collect': return { title: `${house(x.house_id)} collection`, sub: `${mix(q(x))}${+x.dmg ? ` · ${x.dmg} damaged` : ''}`, end: eggs(t4(q(x)) + (+x.dmg || 0)) };
     case 'mort': return { title: `Deaths · ${house(x.house_id)}`, sub: x.cause, end: `${x.birds} bird${x.birds > 1 ? 's' : ''}` };
     case 'feed': return x.kind === 'in' ? { title: `Feed received${x.bags ? ` · ${n0(+x.bags)} bags` : ''}`, sub: [linesOf(x.lines), x.cost ? kes(x.cost) : ''].filter(Boolean).join(' · '), end: `+${n0(x.kg)} kg` }
+      : x.kind === 'adjust' && x.counted != null && isStartingCount(x as any) ? { title: 'Feed store: starting count', sub: ['The feed book starts from this count',
+          linesOf(x.lines), x.note && x.note !== 'Store count' ? x.note : ''].filter(Boolean).join(' · '), end: `${n0(+x.counted)} kg` }
       : x.kind === 'adjust' && x.counted != null ? { title: 'Feed store counted', sub: [Math.abs(+x.kg) < 1 ? 'Matched the book' : `${+x.kg > 0 ? '+' : '−'}${n0(Math.abs(+x.kg))} kg against the book`,
           linesOf(x.lines), x.note && x.note !== 'Store count' ? x.note : ''].filter(Boolean).join(' · '), end: `${n0(+x.counted)} kg` }
       : x.kind === 'use' ? { title: x.need_confirm ? `Feed issued to ${x.house_id ? x.house : 'the production clerk'}` : `Feed used · ${x.note ?? ''}`, sub: x.need_confirm ? `From the store · ${x.note ?? ''}` : x.house ?? '', end: `−${n0(x.kg)} kg` }

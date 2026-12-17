@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { rpc } from '../lib/api';
 import { addDays, daysBetween, dlabel, eggs, n0, pct, range } from '../lib/format';
-import { canEnter, collected, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
+import { canEnter, collected, expectedFor, damagedAtFarm, deaths, feedHouse, feedWithClerk, hensNow, houseAge, layRate, mix, produced, stockNow, tankInfo, waterFeedRatio, waterOn, waterTrend } from '../lib/metrics';
 import {
   clerkMedCountForm, clerkMedGiveForm, collectForm, confirmIssueForm, countForm, creditPaidForm, dispatchForm, feedCountForm, feedEatenForm, feedInForm, saleForm, feedUseForm, flockForm, houseDayForm, medForm, millForm, medicineForm, mortForm, scheduleForm, storeFeedInForm, storeFeedIssueForm,
   storeMedInForm, storeMedIssueForm, tankForm, waterIntakeForm, waterMeterForm,
@@ -167,9 +167,9 @@ export function Health({ D }: ViewProps) {
   return <>
     <Card title="Flock health" aside={canEnter(D) ? <button className="lnk" onClick={() => ui.openForm(mortForm(D))}><Icon name="bird" />Record mortality</button> : undefined}><WideTable hint="Swipe the table for water and deaths"><table>
       <thead><tr><th>House</th><th>Hens</th><th>Age</th><th>Lay 7d</th><th>Expected</th><th>Water/bird</th><th>Deaths 30d</th></tr></thead>
-      <tbody>{D.houses.filter((h) => h.birds_at_start > 0).map((h) => { const lay = layRate(D, W, h.id), hens = hensNow(D, h.id), wpb = hens ? (waterOn(D, W, h.id) / 7 / hens) * 1000 : NaN;
+      <tbody>{D.houses.filter((h) => h.birds_at_start > 0).map((h) => { const lay = layRate(D, W, h.id), hens = hensNow(D, h.id), wpb = hens ? (waterOn(D, W, h.id) / 7 / hens) * 1000 : NaN, ex = expectedFor(D, h);
         return <tr key={h.id} {...rowTap(() => ui.openPanel(houseDetail(D, h.id).title, houseDetail(D, h.id).body))}><td>{h.name}</td><td>{n0(hens)}</td><td>{houseAge(D, h)} wks</td>
-          <td><span className={`chip ${lay < h.expected_lay - 0.04 ? 'sev-orange' : 'sev-ok'}`}>{pct(lay)}</span></td><td>{pct(h.expected_lay, 0)}</td>
+          <td><span className={`chip ${ex && lay < ex.rate - 0.04 ? 'sev-orange' : 'sev-ok'}`}>{pct(lay)}</span></td><td>{ex ? `${pct(ex.rate, 0)}${ex.basis === 'guide' ? ' (guide)' : ''}` : '–'}</td>
           <td>{Number.isFinite(wpb) && wpb > 0 ? `${n0(wpb)} ml` : '–'}</td><td>{deaths(D, M, h.id)}</td></tr>; })}</tbody></table></WideTable></Card>
     <HousesFlocks D={D} />
     <ClerkMeds D={D} always />

@@ -1,7 +1,8 @@
 // Everything the dashboards show is derived here from the dashboard payload.
 // Pure functions: easy to test, no network.
 import { addDays, daysBetween, dlabel, dshort, eggs, kes, n0, pct, range } from './format';
-import type { Dashboard, Item, Q, Role, Sev, StockKind } from './types';
+import type { Dashboard, House, Item, Q, Role, Sev, StockKind } from './types';
+import { expectedLay, guideFits, realisticTarget } from './knowledge';
 
 /** Grades staff record. Big eggs count as Normal (Big is kept only for older records). */
 export const ITEMS: Item[] = ['N', 'J', 'C'];
@@ -125,6 +126,12 @@ export function feedInfo(D: Dashboard) {
   return { stock, book, gap, gapBags: gap / s.bag_kg, needsCount, target, level, band: b, daily, cover, shortKg, bags, noneDate: addDays(D.today, Math.floor(toNone)), usedToday: feedUsed(D, [D.today]), estimated: used7 <= 0,
            stockBags: stock / s.bag_kg, targetBags: s.feed_buffer_bags ?? target / s.bag_kg, dailyBags: daily / s.bag_kg };
 }
+/**
+ * A feed store count that starts the book (16 Dec 2026): the server marks it (feed_moves.starting); an
+ * older server is read from the figures, a count made while the book was below zero.
+ */
+export const isStartingCount = (x: { starting?: boolean | null; counted: number | string; diff?: number | string; kg?: number | string }) =>
+  x.starting != null ? !!x.starting : +x.counted - +(x.diff ?? x.kg ?? 0) < 0;
 /** One sentence for every place that shows the feed store while it needs a count. */
 export const feedCountNote = (f: ReturnType<typeof feedInfo>) =>
   `The book shows ${n0(f.gapBags)} more bags given out than ever recorded coming in, so it stops at 0. Count the feed store once so the buffer starts from what is there.`;
@@ -183,10 +190,39 @@ export function waterTrend(D: Dashboard, house: string) {
   const yest = waterOn(D, [y], house);
   return { yesterday: yest, avg, days: prior.length, change: avg ? yest / avg - 1 : 0, today: waterOn(D, [D.today], house) };
 }
-export function waterFeedRatio(D: Dashboard, days: string[]) {
-  const f = feedUsed(D, days), w = waterOn(D, days);
-  return f > 0 && w > 0 ? w / f : null;
+/**
+ * Feed set against eggs or water on the days that have both entered (16 Dec 2026, v1.5.0). From
+ * settings.feed_eaten_from it is feed eaten per house, on the house-days that also have eggs (or water);
+ * before that, feed issued by the store per day, on the days that also have eggs (or water). The same
+ * rule as the server's _feed_pairs. `days` is how many days were used, `of` how many were asked for.
+ */
+export function feedPairs(D: Dashboard, days: string[], other: 'eggs' | 'water') {
+  const from = D.settings.feed_eaten_from ?? null;
+  const houses = [...new Set([...D.houses.map((h) => h.id), ...(D.feed_houses ?? []).map((r) => r.house_id)])];
+  let feed = 0, with_ = 0, eaten = false, issued = false;
+  const used = new Set<string>();
+  const of = (d: string, h?: string) => (other === 'eggs' ? produced(D, [d], h) : waterOn(D, [d], h));
+  for (const d of days) {
+    if (from && d >= from) {
+      for (const h of houses) {
+        const e = feedHouse(D, d, h).eaten, o = of(d, h);
+        if (e > 0 && o > 0) { feed += e; with_ += o; used.add(d); eaten = true; }
+      }
+    } else {
+      const f = feedUsed(D, [d]), o = of(d);
+      if (f > 0 && o > 0) { feed += f; with_ += o; used.add(d); issued = true; }
+    }
+  }
+  return { feed, other: with_, days: used.size, of: days.length, basis: eaten && issued ? 'mixed' as const : eaten ? 'eaten' as const : issued ? 'issued' as const : null };
 }
+/** Litres of water per kg of feed, on the days with both entered (feedPairs). Null when no day has both. */
+export function waterFeedRatio(D: Dashboard, days: string[]) {
+  const p = feedPairs(D, days, 'water');
+  return p.feed > 0 && p.other > 0 ? p.other / p.feed : null;
+}
+/** "on the 5 days with both feed and eggs entered", when not every day was used; '' when every day was. */
+export const pairDays = (p: { days: number; of: number }, what: string) =>
+  p.days && p.days < p.of ? `on the ${p.days} day${p.days === 1 ? '' : 's'} with both ${what} entered` : '';
 
 /* ---------------- flock ---------------- */
 export function collected(D: Dashboard, days: string[], house?: string): Q {
@@ -215,6 +251,22 @@ export function hensNow(D: Dashboard, house?: string) {
 }
 export const houseAge = (D: Dashboard, h: { start_date: string; age_weeks_at_start: number }) =>
   Math.floor(h.age_weeks_at_start + daysBetween(h.start_date, D.today) / 7);
+/** Every house with birds has eggs and water entered on each of these days (rule 8: compare only with a fully entered week). */
+export function fullyEntered(D: Dashboard, days: string[]) {
+  const houses = D.houses.filter((h) => h.active !== false && h.birds_at_start > 0);
+  return houses.length > 0 && days.every((d) => houses.every((h) => h.start_date > d || (produced(D, [d], h.id) > 0 && waterOn(D, [d], h.id) > 0)));
+}
+/**
+ * Expected lay for this flock (16 Dec 2026, v1.5.0): the farm's own target when it is realistic, else the
+ * breed guide for the flock's age (a target of 97% or more counts as not set). Null for a breed the guide
+ * does not fit and no realistic target. Used everywhere an expected lay rate shows.
+ */
+export function expectedFor(D: Dashboard, h: House): { rate: number; basis: 'target' | 'guide'; beyond: boolean } | null {
+  if (realisticTarget(Number(h.expected_lay))) return { rate: Number(h.expected_lay), basis: 'target', beyond: false };
+  if (guideFits(h.breed) === 'no') return null;
+  const g = expectedLay(houseAge(D, h));
+  return { rate: g.rate, basis: 'guide', beyond: g.beyond };
+}
 export const deaths = (D: Dashboard, days: string[], house?: string) => {
   const set = new Set(days);
   return sum(D.farm_daily.filter((r) => set.has(r.d) && (!house || r.house_id === house)), (r) => r.deaths);
@@ -244,10 +296,14 @@ export function alerts(D: Dashboard): Alert[] {
     title: 'Feed store needs a count', body: feedCountNote(f) });
   else if (farmReady && f.level < 1) A.push({ sev: bandSev(f.band), icon: 'sack', to: ['owner', 'manager', 'clerk', 'store'],
     title: `Feed buffer: ${f.band.label} (${pct(f.level, 0)})`,
-    body: `${n0(f.stockBags)} bags in store against a ${n0(f.targetBags)}-bag weekly buffer. About ${f.cover.toFixed(1)} days left. Order ${f.bags} bag${f.bags === 1 ? '' : 's'}.` });
+    body: `${n0(f.stockBags)} bags in store against a ${n0(f.targetBags)}-bag weekly buffer. About ${f.cover.toFixed(1)} days left. Order ${n0(f.bags)} bag${f.bags === 1 ? '' : 's'}.` });
   // the last feed store count, for two days, when it differed from the book (3 Dec 2026)
   const fc = D.feed_count;
-  if (fc && Math.abs(+fc.diff) >= 1 && fc.d >= addDays(D.today, -1)) A.push({ sev: 'amber', icon: 'count', to: ['owner', 'manager'],
+  // a starting count (16 Dec 2026): the first count, or one made while the book was below zero, starts the book; it is not a gain
+  if (fc && isStartingCount(fc) && fc.d >= addDays(D.today, -1)) A.push({ sev: 'info', icon: 'count', to: ['owner', 'manager'],
+    title: 'Feed store: starting count',
+    body: `${fc.by_name ?? 'The store'} counted ${n0(+fc.counted)} kg ${fc.d === D.today ? 'today' : 'yesterday'}. The feed book starts from this count, so it is not a gain or a loss.` });
+  else if (fc && Math.abs(+fc.diff) >= 1 && fc.d >= addDays(D.today, -1)) A.push({ sev: 'amber', icon: 'count', to: ['owner', 'manager'],
     title: `Feed store count: ${n0(Math.abs(+fc.diff))} kg ${+fc.diff < 0 ? 'less' : 'more'} than the book`,
     body: `${fc.by_name ?? 'The store'} counted ${n0(+fc.counted)} kg ${fc.d === D.today ? 'today' : 'yesterday'}. The book now follows the count. Correct the count under Activity if it was wrong.` });
   // medicine given beyond what reached the production clerk from the store
@@ -318,6 +374,8 @@ export function alertsFor(D: Dashboard): Alert[] {
 /* ---------------- weekly intelligence ---------------- */
 export function weekMetrics(D: Dashboard, days: string[]) {
   const col = collected(D, days), e = produced(D, days), feed = feedUsed(D, days), water = waterOn(D, days);
+  // feed per egg, cost per tray and water per kg of feed: only days with both entered, feed eaten where recorded (16 Dec 2026)
+  const pe = feedPairs(D, days, 'eggs'), pw = feedPairs(D, days, 'water');
   const sales = salesOn(D, days);
   const set = new Set(days);
   const brk = sum(D.breakage_daily.filter((r) => set.has(r.d)), (r) => r.qty);
@@ -325,8 +383,9 @@ export function weekMetrics(D: Dashboard, days: string[]) {
   const cv = sum(D.money_daily.filter((r) => r.kind === 'variance' && set.has(r.d)), (r) => r.amount);
   const hens = sum(D.farm_daily.filter((r) => set.has(r.d)), (r) => r.hens) / Math.max(days.length, 1);
   return {
-    eggs: e, lay: layRate(D, days), feed, water, gpe: e ? (feed * 1000) / e : NaN, costTray: e ? (feed / e) * 30 * kgPrice : NaN,
-    waterPerBird: hens ? water / hens / days.length : NaN, ratio: feed ? water / feed : NaN,
+    eggs: e, lay: layRate(D, days), feed, water,
+    gpe: pe.other && pe.feed ? (pe.feed * 1000) / pe.other : NaN, costTray: pe.other && pe.feed ? (pe.feed / pe.other) * 30 * kgPrice : NaN, perEggPairs: pe,
+    waterPerBird: hens ? water / hens / days.length : NaN, ratio: pw.feed && pw.other ? pw.other / pw.feed : NaN, ratioPairs: pw,
     sales: sales.value, pcsSold: sales.pcs, perEgg: sales.pcs ? sales.value / sales.pcs : NaN, cracked: e ? col.c / e : NaN,
     brk, mort: deaths(D, days), cv, mix: sales,
   };
@@ -337,7 +396,8 @@ export function intelligence(D: Dashboard) {
   const y = addDays(D.today, -1), W1 = range(addDays(D.today, -7), y), W0 = range(addDays(D.today, -14), addDays(D.today, -8));
   const a = weekMetrics(D, W1), b = weekMetrics(D, W0), f = feedInfo(D), t = tankInfo(D), s = D.settings;
   const houses = D.houses.map((h) => ({ h, r3: layRate(D, range(addDays(D.today, -3), y), h.id), r1: layRate(D, W1, h.id), r0: layRate(D, W0, h.id), w: waterTrend(D, h.id) }));
-  const worst = houses.filter((x) => Number.isFinite(x.r3)).sort((p, q) => (p.r3 - p.h.expected_lay) - (q.r3 - q.h.expected_lay))[0];
+  const exp = (h: House) => expectedFor(D, h)?.rate ?? NaN;
+  const worst = houses.filter((x) => Number.isFinite(x.r3) && Number.isFinite(exp(x.h))).sort((p, q) => (p.r3 - exp(p.h)) - (q.r3 - exp(q.h)))[0];
   const o1 = outletLoss(D, W1), o0 = outletLoss(D, W0);
   const outlets = o1.map((o, i) => ({ ...o, prev: o0[i].sales.value, chg: o0[i].sales.value ? o.sales.value / o0[i].sales.value - 1 : 0 }));
   const byValue = outlets.slice().sort((p, q) => q.sales.value - p.sales.value);
@@ -348,11 +408,12 @@ export function intelligence(D: Dashboard) {
   const due = D.schedule.filter((e) => !e.done && daysBetween(D.today, e.due) >= -7 && daysBetween(D.today, e.due) <= 7);
   const margin = a.perEgg * 30 - a.costTray;
   const chg = (x: number, z: number) => (z ? `${x >= z ? '+' : '−'}${Math.abs((x / z - 1) * 100).toFixed(1)}%` : '–');
-  const waterDrop = houses.filter((x) => x.w.days >= 3 && x.w.change < -s.water_drop_pct / 100);
+  // a day with no water entry is missing, not a drop in drinking (16 Dec 2026)
+  const waterDrop = houses.filter((x) => x.w.days >= 3 && x.w.yesterday > 0 && x.w.change < -s.water_drop_pct / 100);
 
   const lead = [
     a.eggs ? `Egg output ${a.eggs >= b.eggs ? 'rose' : 'fell'} ${chg(a.eggs, b.eggs).replace(/^[+−]/, '')} week on week to ${n0(a.eggs / 30)} trays, with the flock laying at ${pct(a.lay)}.` : 'No egg collections were recorded last week.',
-    worst && worst.r3 < worst.h.expected_lay - 0.03 ? `${worst.h.name} is the concern: ${pct(worst.r3)} over the last three days against about ${pct(worst.h.expected_lay, 0)} expected.` : '',
+    worst && worst.r3 < exp(worst.h) - 0.03 ? `${worst.h.name} is the concern: ${pct(worst.r3)} over the last three days against about ${pct(exp(worst.h), 0)} expected for its age.` : '',
     `Sales came to ${kes(a.sales)} (${chg(a.sales, b.sales)}).`,
     f.needsCount ? 'The feed store needs a count before its days left can be given.' : `Feed covers ${f.cover.toFixed(1)} days${f.level < 1 ? `; it falls below the 25% reserve around ${dlabel(f.noneDate)} unless ${f.bags} bags are ordered` : ''}.`,
     waterDrop.length ? `Water intake dropped in ${waterDrop.map((x) => x.h.name).join(' and ')}.` : '',
@@ -360,8 +421,8 @@ export function intelligence(D: Dashboard) {
 
   const findings: Finding[] = [];
   if (worst) findings.push({
-    sev: worst.r3 < worst.h.expected_lay - 0.04 ? 'orange' : 'ok', title: `${worst.h.name}: lay rate ${pct(worst.r3)}`,
-    text: `Two weeks ago ${pct(worst.r0)}, last week ${pct(worst.r1)}, last three days ${pct(worst.r3)}. Expected for ${houseAge(D, worst.h)}-week hens is about ${pct(worst.h.expected_lay, 0)}.${worst.w.days >= 3 ? ` Water yesterday ${n0(worst.w.yesterday)} L against ${n0(worst.w.avg)} L average.` : ''}`,
+    sev: worst.r3 < exp(worst.h) - 0.04 ? 'orange' : 'ok', title: `${worst.h.name}: lay rate ${pct(worst.r3)}`,
+    text: `Two weeks ago ${pct(worst.r0)}, last week ${pct(worst.r1)}, last three days ${pct(worst.r3)}. Expected for ${houseAge(D, worst.h)}-week hens is about ${pct(exp(worst.h), 0)}.${worst.w.days >= 3 ? ` Water yesterday ${n0(worst.w.yesterday)} L against ${n0(worst.w.avg)} L average.` : ''}`,
   });
   findings.push({ sev: f.needsCount ? 'amber' : f.band.sev, title: f.needsCount ? 'Feed store needs a count' : `Feed buffer at ${pct(f.level, 0)} (${f.band.label})`,
     text: `${f.needsCount ? `${feedCountNote(f)} The farm uses ${f.dailyBags.toFixed(1)} bags a day.` : `${n0(f.stockBags)} bags in store, using ${f.dailyBags.toFixed(1)} bags a day.`}${f.bags ? ` Order ${f.bags} bags (${kes(f.bags * s.bag_price)}) by ${dlabel(addDays(D.today, Math.max(0, Math.floor(f.cover) - 2)))}.` : ''} Feed cost per tray is ${Number.isFinite(a.costTray) ? kes(a.costTray) : 'not yet known'}${Number.isFinite(margin) ? `, leaving ${kes(margin)} per tray before labour and transport` : ''}.` });
@@ -378,7 +439,7 @@ export function intelligence(D: Dashboard) {
 
   const actions: [string, string, string][] = [];
   if (f.bags) actions.push([f.level < 0.5 ? 'High' : 'Medium', `Order ${f.bags} bags of layers feed`, 'Farm Manager']);
-  if (worst && worst.r3 < worst.h.expected_lay - 0.04) actions.push(['High', `Investigate ${worst.h.name} lay rate; vet visit if it does not recover`, 'Farm Manager']);
+  if (worst && worst.r3 < exp(worst.h) - 0.04) actions.push(['High', `Investigate ${worst.h.name} lay rate; vet visit if it does not recover`, 'Farm Manager']);
   for (const x of waterDrop) actions.push(['High', `Check drinkers and water lines in ${x.h.name}`, 'Production Clerk']);
   if (t && t.level < 0.5) actions.push(['High', 'Refill the water tank', 'Production Clerk']);
   if (unb && unb.bal > s.unbanked_max) actions.push(['Medium', `Bank cash held at ${locShort(D, unb.loc)}`, 'Sales point']);

@@ -107,7 +107,7 @@ select ok(weekly_facts('2026-10-05', '2026-10-11', 'owner')->'sales'->'change_pc
 select is((select x->>'kind' from jsonb_array_elements(weekly_facts('2026-10-05', '2026-10-11', 'owner')->'insights') x limit 1), 'baseline',
           'week 1 leads with the baseline');
 
--- ---------- 4. week 2: completeness first, then anomalies, at most five ----------
+-- ---------- 4. week 2: completeness first, then anomalies, every one of them ----------
 select is(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'baseline'->>'comparable', 'true', 'week 1 is a valid comparison');
 select ok(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'production'->'change_pct' is not null, 'week-on-week shown when valid');
 -- the van has no counts since 3 Nov 2026: one check a day (empty at day end) instead of three
@@ -116,7 +116,7 @@ select is((weekly_facts('2026-10-12', '2026-10-18', 'owner')->'completeness'->>'
 select is((select g->'days' from jsonb_array_elements(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'completeness'->'gaps') g where g->>'id' = 'RAYAN'),
           '["Thu 15 Oct", "Fri 16 Oct"]'::jsonb, 'Rayan Fedha gaps named by day');
 select is((select jsonb_agg(x->>'kind') from jsonb_array_elements(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'insights') x),
-          '["completeness", "lay_rate", "cash_variance", "transit", "sales_pattern"]'::jsonb, 'ranked and capped at five');
+          '["completeness", "lay_rate", "cash_variance", "transit", "sales_pattern", "damaged_outlet"]'::jsonb, 'ranked, and every finding kept (16 Dec 2026: the app caps the report)');
 select is((select x->>'where' from jsonb_array_elements(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'insights') x where x->>'kind' = 'lay_rate'),
           'House A', 'lay rate names the house');
 select is((select (x->'numbers'->>'lay_pct')::numeric from jsonb_array_elements(weekly_facts('2026-10-12', '2026-10-18', 'owner')->'insights') x where x->>'kind' = 'lay_rate'),

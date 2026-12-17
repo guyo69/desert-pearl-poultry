@@ -4,7 +4,7 @@
 // house was emptied. Earlier flocks keep their records.
 import { useState } from 'react';
 import { dlabel, n0 } from '../lib/format';
-import { houseAge, hensNow } from '../lib/metrics';
+import { expectedFor, houseAge, hensNow } from '../lib/metrics';
 import type { Dashboard } from '../lib/types';
 import { flockEditForm, flockEndForm, flockForm, houseForm, houseNewForm } from '../forms/forms';
 import { Icon } from '../ui/icons';
@@ -23,7 +23,7 @@ export function HousesFlocks({ D }: { D: Dashboard }) {
     {D.houses.length ? <div className="list">{D.houses.map((h) => { const empty = !(h.birds_at_start > 0);
       return <div className="li house-li" key={h.id}><span className={av(`var(${empty ? '--muted' : '--l-van'})`)}><Icon name="bird" /></span>
         <div className="mid"><b>{h.name}{empty ? '' : ` · ${h.breed || 'breed not set'}`}</b>
-          <small>{empty ? 'Empty' : `${n0(hensNow(D, h.id))} hens · ${houseAge(D, h)} weeks old · placed ${dlabel(h.start_date)} · expected lay ${Math.round(h.expected_lay * 100)}%`}</small>
+          <small>{empty ? 'Empty' : `${n0(hensNow(D, h.id))} hens · ${houseAge(D, h)} weeks old · placed ${dlabel(h.start_date)} · ${(() => { const ex = expectedFor(D, h); return ex?.basis === 'guide' ? `expected lay ${Math.round(ex.rate * 100)}% (breed guide; the target of ${Math.round(h.expected_lay * 100)}% is not realistic)` : `expected lay ${Math.round(h.expected_lay * 100)}%`; })()}`}</small>
           {can && <div className="row-btns" style={{ marginTop: 8 }}>
             <button className="lnk" onClick={() => ui.openForm(flockForm(D, h.id))}>New flock</button>
             {!empty && <button className="lnk" onClick={() => ui.openForm(flockEditForm(D, h.id))}>Edit flock</button>}
